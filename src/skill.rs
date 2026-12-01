@@ -21,10 +21,16 @@ pub struct Skill {
 }
 
 /// Every bundled skill, in ID order.
-pub const SKILLS: &[Skill] = &[Skill {
-    id: "jira-arriba",
-    text: include_str!("../skills/jira-arriba/SKILL.md"),
-}];
+pub const SKILLS: &[Skill] = &[
+    Skill {
+        id: "fix-bug",
+        text: include_str!("../skills/fix-bug/SKILL.md"),
+    },
+    Skill {
+        id: "jira-arriba",
+        text: include_str!("../skills/jira-arriba/SKILL.md"),
+    },
+];
 
 /// The frontmatter field a listing shows.
 #[derive(Deserialize)]
