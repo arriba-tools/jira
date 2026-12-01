@@ -166,10 +166,12 @@ recent activity and exits.
 
 ## Skills
 
-This guide is the skill `jira-arriba`, one of the skills bundled with the CLI.
+This guide is the skill `jira-arriba`. Longer procedures are skills of their own, so read one only
+when the user asks for that task.
 
 | Task | Command |
 |------|---------|
+| Fix a bug reported in a Jira issue with the user | `jira-arriba --skill show fix-bug` |
 | List the bundled skills | `jira-arriba --skill list` |
 | Write a skill as a tar stream, for a skill installer | `jira-arriba --skill export jira-arriba` |
 

@@ -26,7 +26,7 @@ cargo install --git https://github.com/arriba-tools/jira
 written in Markdown, and how to reuse the login for a raw API call. It always describes the
 installed version.
 
-The guide is a skill bundled in the binary, served through the flags of the
+Longer procedures ship as skills of their own, served through the flags of the
 [Skillflag](https://github.com/osolmaz/skillflag) convention:
 
 | Command | Prints |
@@ -38,13 +38,14 @@ The guide is a skill bundled in the binary, served through the flags of the
 | Skill | Use |
 |-------|-----|
 | `jira-arriba` | The guide to the commands, which `--skill` alone prints |
+| `fix-bug` | Fix a bug reported in a Jira issue with the user, from its description, comments, and attachments |
 
 An agent reads a skill with `show`. To install one instead, unpack an export into the agent's
 skills directory, or pipe it to a Skillflag installer:
 
 ```
 mkdir -p ~/.claude/skills
-jira-arriba --skill export jira-arriba | tar -x -C ~/.claude/skills
+jira-arriba --skill export fix-bug | tar -x -C ~/.claude/skills
 ```
 
 An installed copy does not follow the binary, so export it again after an upgrade.
