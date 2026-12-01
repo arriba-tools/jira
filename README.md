@@ -22,11 +22,38 @@ cargo install --git https://github.com/arriba-tools/jira
 
 ## Use with Claude
 
+`jira-arriba --skill` prints a guide written for coding agents: the commands, how bodies are
+written in Markdown, and how to reuse the login for a raw API call. It always describes the
+installed version.
+
+The guide is a skill bundled in the binary, served through the flags of the
+[Skillflag](https://github.com/osolmaz/skillflag) convention:
+
+| Command | Prints |
+|---------|--------|
+| `jira-arriba --skill list` | Each skill's ID and summary, or with `--json` its version and digest too |
+| `jira-arriba --skill show <ID>` | One skill's `SKILL.md` |
+| `jira-arriba --skill export <ID>` | One skill's directory as a tar stream |
+
+| Skill | Use |
+|-------|-----|
+| `jira-arriba` | The guide to the commands, which `--skill` alone prints |
+
+An agent reads a skill with `show`. To install one instead, unpack an export into the agent's
+skills directory, or pipe it to a Skillflag installer:
+
+```
+mkdir -p ~/.claude/skills
+jira-arriba --skill export jira-arriba | tar -x -C ~/.claude/skills
+```
+
+An installed copy does not follow the binary, so export it again after an upgrade.
+
 Add this line to `~/.claude/CLAUDE.md` so Claude Code reaches for `jira-arriba` when a task
 touches Jira:
 
 ```
-* Use `jira-arriba` when interacting with Jira, for issues, JQL search, transitions, attachments, and comments or descriptions written in Markdown. Run `jira-arriba --help` for the commands.
+* Use `jira-arriba` when interacting with Jira, for issues, JQL search, transitions, attachments, and comments or descriptions written in Markdown. Run `jira-arriba --skill` for a guide to the commands.
 ```
 
 ## Authentication
@@ -136,6 +163,7 @@ Notifications.
 | `--site <SITE>` | Jira site, as in `mysite.atlassian.net`, when acli has several logins |
 | `--json` | Print machine-readable JSON |
 | `-y`, `--yes` | Skip confirmation prompts |
+| `--skill [<REQUEST> <ID>]` | Print a guide for AI agents, or the bundled skills with `list`, `show ID`, or `export ID` |
 | `-h`, `--help` | Print help for any command |
 | `-V`, `--version` | Print version information |
 

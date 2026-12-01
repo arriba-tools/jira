@@ -11,6 +11,10 @@ pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
 
+    /// Print a guide for AI agents, or the bundled skills with `list`, `show ID`, or `export ID`
+    #[arg(long, num_args = 0..=2, value_names = ["REQUEST", "ID"])]
+    pub skill: Option<Vec<String>>,
+
     /// Jira site, as in mysite.atlassian.net, when acli has several logins
     #[arg(long, global = true, value_name = "SITE")]
     pub site: Option<String>,
