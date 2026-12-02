@@ -1,7 +1,7 @@
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
 
-use super::fields::{self, COMPONENTS, FIX_VERSIONS, Field, RESOLUTION};
+use super::fields::{self, AFFECTS_VERSIONS, COMPONENTS, FIX_VERSIONS, Field, RESOLUTION};
 use crate::api::issues::{self, Transition, parse_key};
 use crate::cli::TransitionArgs;
 use crate::context::Ctx;
@@ -74,9 +74,14 @@ struct Screen {
 
 /// The fields a transition sets from flags: the flag on a transition, and on `issue edit` where
 /// it sets the field apart from one.
-const FLAGS: [(&Field, &str, Option<&str>); 3] = [
+const FLAGS: [(&Field, &str, Option<&str>); 4] = [
     (&RESOLUTION, "--resolution", None),
     (&FIX_VERSIONS, "--fix-version", Some("--add-fix-version")),
+    (
+        &AFFECTS_VERSIONS,
+        "--affects-version",
+        Some("--add-affects-version"),
+    ),
     (&COMPONENTS, "--component", Some("--add-component")),
 ];
 
@@ -88,8 +93,8 @@ fn flags(id: &str) -> Option<(&'static str, Option<&'static str>)> {
         .map(|(_, on_transition, on_edit)| (*on_transition, *on_edit))
 }
 
-/// The resolution and the fix versions and components to add, with names resolved against the
-/// transition's screen. Fix versions and components are added, so the issue keeps its others.
+/// The resolution and the versions and components to add, with names resolved against the
+/// transition's screen. Versions and components are added, so the issue keeps its others.
 fn screen(key: &str, transition: &Transition, args: &TransitionArgs) -> Result<Screen> {
     let mut screen = Screen::default();
     if let Some(name) = &args.resolution {
@@ -100,6 +105,7 @@ fn screen(key: &str, transition: &Transition, args: &TransitionArgs) -> Result<S
     }
     for (field, names) in [
         (&FIX_VERSIONS, &args.fix_versions),
+        (&AFFECTS_VERSIONS, &args.affects_versions),
         (&COMPONENTS, &args.components),
     ] {
         if names.is_empty() {
@@ -228,6 +234,7 @@ mod tests {
             list: false,
             resolution: None,
             fix_versions: vec![],
+            affects_versions: vec![],
             components: vec![],
         };
         run(&ctx(&server, true), args).unwrap();
@@ -239,6 +246,7 @@ mod tests {
             list: true,
             resolution: None,
             fix_versions: vec![],
+            affects_versions: vec![],
             components: vec![],
         };
         run(&ctx(&server, false), listing).unwrap();
@@ -251,11 +259,12 @@ mod tests {
             list: false,
             resolution: None,
             fix_versions: vec![],
+            affects_versions: vec![],
             components: vec![],
         }
     }
 
-    /// A workflow whose Resolve Issue screen takes a resolution and fix versions, and whose
+    /// A workflow whose Resolve Issue screen takes a resolution and versions, and whose
     /// Close Issue screen also requires a field no flag sets.
     fn workflow() -> ServerGuard {
         let mut server = Server::new();
@@ -274,6 +283,9 @@ mod tests {
                         "fixVersions": {"required": false, "name": "Fix versions",
                             "operations": ["set", "add", "remove"],
                             "allowedValues": [{"id": "100", "name": "1.0.0"}]},
+                        "versions": {"required": false, "name": "Affects versions",
+                            "operations": ["set", "add", "remove"],
+                            "allowedValues": [{"id": "100", "name": "1.0.0"}]},
                         "assignee": {"required": false, "name": "Assignee", "operations": ["set"]}
                     }},
                     {"id": "2", "name": "Close Issue", "to": {"name": "Closed"}, "fields": {
@@ -289,7 +301,7 @@ mod tests {
     }
 
     #[test]
-    fn sets_the_resolution_and_adds_fix_versions_on_the_screen() {
+    fn sets_the_resolution_and_adds_versions_on_the_screen() {
         let mut server = workflow();
         server
             .mock("GET", "/issue/A-1")
@@ -301,13 +313,17 @@ mod tests {
             .match_body(Matcher::Json(json!({
                 "transition": {"id": "5"},
                 "fields": {"resolution": {"id": "1"}},
-                "update": {"fixVersions": [{"add": {"id": "100"}}]}
+                "update": {
+                    "fixVersions": [{"add": {"id": "100"}}],
+                    "versions": [{"add": {"id": "100"}}]
+                }
             })))
             .with_status(204)
             .create();
         let args = TransitionArgs {
             resolution: Some("fixed".into()),
             fix_versions: vec!["1.0.0".into()],
+            affects_versions: vec!["1.0.0".into()],
             ..to("Resolved")
         };
         run(&ctx(&server, true), args).unwrap();

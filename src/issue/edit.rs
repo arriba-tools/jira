@@ -1,7 +1,7 @@
 use anyhow::{Result, bail};
 use serde_json::{Map, Value, json};
 
-use super::fields::{self, COMPONENTS, FIX_VERSIONS, Field};
+use super::fields::{self, AFFECTS_VERSIONS, COMPONENTS, FIX_VERSIONS, Field};
 use super::{body, load_spec, spec_description, spec_string, spec_strings};
 use crate::api::issues::{self, parse_key};
 use crate::api::users;
@@ -159,6 +159,11 @@ fn changes(
             &args.add_fix_version,
             &args.remove_fix_version,
         ),
+        (
+            &AFFECTS_VERSIONS,
+            &args.add_affects_version,
+            &args.remove_affects_version,
+        ),
         (&COMPONENTS, &args.add_component, &args.remove_component),
     ] {
         if !add.is_empty() || !remove.is_empty() {
@@ -173,7 +178,7 @@ fn changes(
     if change.names.is_empty() {
         bail!(
             "Nothing to change. Pass --summary, --description, --type, --assignee, or a label, \
-             fix version, or component flag."
+             version, or component flag."
         );
     }
     Ok(change)
@@ -216,6 +221,8 @@ mod tests {
             remove_label: vec![],
             add_fix_version: vec![],
             remove_fix_version: vec![],
+            add_affects_version: vec![],
+            remove_affects_version: vec![],
             add_component: vec![],
             remove_component: vec![],
             from_json: None,
@@ -295,6 +302,8 @@ mod tests {
     const EDITMETA: &str = r#"{"fields": {
         "fixVersions": {"name": "Fix versions", "operations": ["set", "add", "remove"],
             "allowedValues": [{"id": "100", "name": "1.0.0"}, {"id": "101", "name": "1.1.0"}]},
+        "versions": {"name": "Affects versions", "operations": ["set", "add", "remove"],
+            "allowedValues": [{"id": "100", "name": "1.0.0"}, {"id": "101", "name": "1.1.0"}]},
         "components": {"name": "Components", "operations": ["add", "set", "remove"],
             "allowedValues": [{"id": "200", "name": "Launcher"}]}
     }}"#;
@@ -311,6 +320,7 @@ mod tests {
             .match_body(Matcher::Json(json!({"update": {
                 "labels": [{"add": "x"}],
                 "fixVersions": [{"add": {"id": "101"}}, {"remove": {"id": "100"}}],
+                "versions": [{"add": {"id": "100"}}],
                 "components": [{"add": {"id": "200"}}]
             }})))
             .with_status(204)
@@ -319,6 +329,7 @@ mod tests {
             add_label: vec!["x".into()],
             add_fix_version: vec!["1.1.0".into()],
             remove_fix_version: vec!["1.0.0".into()],
+            add_affects_version: vec!["1.0.0".into()],
             add_component: vec!["launcher".into()],
             ..args()
         };

@@ -20,6 +20,12 @@ pub const FIX_VERSIONS: Field = Field {
     noun: "fix version",
 };
 
+pub const AFFECTS_VERSIONS: Field = Field {
+    id: "versions",
+    name: "Affects versions",
+    noun: "affects version",
+};
+
 pub const COMPONENTS: Field = Field {
     id: "components",
     name: "Components",
