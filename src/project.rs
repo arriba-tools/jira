@@ -1,16 +1,17 @@
 use anyhow::Result;
 use serde_json::Value;
 
-use crate::api::projects;
-use crate::cli::{ProjectArg, ProjectCommand, ProjectListArgs};
+use crate::api::{agile, projects};
+use crate::cli::{ProjectArg, ProjectCommand, ProjectListArgs, SprintState, SprintsArgs};
 use crate::context::Ctx;
-use crate::output::{print_json, table};
+use crate::output::{date, print_json, table};
 
 pub fn run(ctx: &Ctx, cmd: ProjectCommand) -> Result<()> {
     match cmd {
         ProjectCommand::List(args) => list(ctx, args),
         ProjectCommand::Components(args) => components(ctx, args),
         ProjectCommand::Versions(args) => versions(ctx, args),
+        ProjectCommand::Sprints(args) => sprints(ctx, args),
     }
 }
 
@@ -39,12 +40,12 @@ fn list(ctx: &Ctx, args: ProjectListArgs) -> Result<()> {
 }
 
 /// A project key as Jira stores it.
-fn key(args: &ProjectArg) -> String {
-    args.project.trim().to_uppercase()
+fn key(project: &str) -> String {
+    project.trim().to_uppercase()
 }
 
 fn components(ctx: &Ctx, args: ProjectArg) -> Result<()> {
-    let key = key(&args);
+    let key = key(&args.project);
     let components = projects::components(&ctx.client, &key)?;
     if ctx.json {
         return print_json(&components);
@@ -70,7 +71,7 @@ fn component_row(c: &Value) -> Vec<String> {
 }
 
 fn versions(ctx: &Ctx, args: ProjectArg) -> Result<()> {
-    let key = key(&args);
+    let key = key(&args.project);
     let versions = projects::versions(&ctx.client, &key)?;
     if ctx.json {
         return print_json(&versions);
@@ -101,10 +102,96 @@ fn version_row(v: &Value) -> Vec<String> {
     ]
 }
 
+fn sprints(ctx: &Ctx, args: SprintsArgs) -> Result<()> {
+    let key = key(&args.project);
+    let states = states(&args.state);
+    let sprints = agile::list(&ctx.client, &key, &states.join(","))?;
+    if ctx.json {
+        return print_json(&sprints);
+    }
+    if sprints.is_empty() {
+        println!("Project {key} has no {} sprints.", either(&states));
+        return Ok(());
+    }
+    let rows: Vec<Vec<String>> = sprints.iter().map(sprint_row).collect();
+    println!("{}", table(&rows, ""));
+    Ok(())
+}
+
+/// The Agile API's names for the states asked for, each once, or active and future by default.
+fn states(asked: &[SprintState]) -> Vec<&'static str> {
+    let asked = if asked.is_empty() {
+        &[SprintState::Active, SprintState::Future][..]
+    } else {
+        asked
+    };
+    let mut names = Vec::new();
+    for state in asked {
+        let name = match state {
+            SprintState::Active => "active",
+            SprintState::Future => "future",
+            SprintState::Closed => "closed",
+        };
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
+}
+
+/// Words joined as alternatives, as in `a`, `a or b`, or `a, b, or c`.
+fn either(words: &[&str]) -> String {
+    match words {
+        [] => String::new(),
+        [one] => one.to_string(),
+        [a, b] => format!("{a} or {b}"),
+        [rest @ .., last] => format!("{}, or {last}", rest.join(", ")),
+    }
+}
+
+/// A sprint's name, state, and start and end in local time.
+fn sprint_row(s: &Value) -> Vec<String> {
+    let text = |v: &Value| v.as_str().unwrap_or("").to_string();
+    vec![
+        text(&s["name"]),
+        text(&s["state"]),
+        s["startDate"].as_str().map(date).unwrap_or_default(),
+        s["endDate"].as_str().map(date).unwrap_or_default(),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn sprint_states_default_to_active_and_future_each_once() {
+        use SprintState::*;
+        assert_eq!(states(&[]), ["active", "future"]);
+        assert_eq!(states(&[Closed, Active, Closed]), ["closed", "active"]);
+        assert_eq!(either(&states(&[])), "active or future");
+        assert_eq!(either(&["closed"]), "closed");
+        assert_eq!(
+            either(&states(&[Active, Future, Closed])),
+            "active, future, or closed"
+        );
+    }
+
+    #[test]
+    fn sprints_show_their_state_and_dates() {
+        let row = sprint_row(&json!({"name": "A Sprint 5", "state": "future"}));
+        assert_eq!(row, ["A Sprint 5", "future", "", ""]);
+        let row = sprint_row(&json!({
+            "name": "A Sprint 4",
+            "state": "active",
+            "startDate": "2026-11-20T15:00:00.000Z",
+            "endDate": "2026-12-04T15:00:00.000Z"
+        }));
+        assert_eq!(row[..2], ["A Sprint 4", "active"]);
+        assert_eq!(row[2], date("2026-11-20T15:00:00.000Z"));
+        assert_ne!(row[2], "2026-11-20T15:00:00.000Z");
+    }
 
     #[test]
     fn components_show_their_lead_and_the_first_line_of_their_description() {
