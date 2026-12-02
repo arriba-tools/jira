@@ -127,10 +127,11 @@ Labels, fix and affects versions, and components are added and removed, so value
 Versions and components go by name, matched ignoring case. A name the project lacks fails with the
 names it has, and nothing changes. `project versions PROJ` and `project components PROJ` list them.
 
-`--sprint` takes the name of an active or future sprint on the project's boards. Sprints are found
-through the Jira Software API, which acli's OAuth login may lack the scopes for. When the error says
-that API refused the login with HTTP 401 or 403, tell the user, who can log in with an API token
-through `JIRA_API_TOKEN`, `JIRA_EMAIL`, and `JIRA_SITE`. `--sprint none` needs no sprint lookup.
+`--sprint` takes the name of an active or future sprint on the project's boards, which
+`project sprints PROJ` lists. Sprints are found through the Jira Software API, which acli's OAuth
+login may lack the scopes for. When the error says that API refused the login with HTTP 401 or 403,
+tell the user, who can log in with an API token through `JIRA_API_TOKEN`, `JIRA_EMAIL`, and
+`JIRA_SITE`. `--sprint none` needs no sprint lookup.
 
 ## Attachments
 
@@ -157,10 +158,14 @@ jira-arriba project list
 jira-arriba project list --query platform
 jira-arriba project components PROJ
 jira-arriba project versions PROJ
+jira-arriba project sprints PROJ
+jira-arriba project sprints PROJ --state closed
 ```
 
-`project components` and `project versions` print the names `issue edit` and `issue transition`
-take. Versions show as released, unreleased, or archived, and issues cannot take archived ones.
+`project components`, `project versions`, and `project sprints` print the names `issue edit` and
+`issue transition` take. Versions show as released, unreleased, or archived, and issues cannot take
+archived ones. Sprints are the active and future ones by default, the ones `--sprint` takes, and
+need the same login as `--sprint`.
 
 ## ADF and Raw API Calls
 

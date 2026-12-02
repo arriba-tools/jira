@@ -29,6 +29,20 @@ pub struct Sprint {
 
 /// The active and future sprints of the boards of `project`, each once.
 pub fn sprints(client: &Client, project: &str) -> Result<Vec<Sprint>> {
+    Ok(list(client, project, "active,future")?
+        .iter()
+        .filter_map(|s| {
+            Some(Sprint {
+                id: s["id"].as_u64()?,
+                name: s["name"].as_str()?.to_string(),
+            })
+        })
+        .collect())
+}
+
+/// The sprints of the boards of `project` in `states`, such as `active,future`, each once, as
+/// Jira returns them.
+pub fn list(client: &Client, project: &str, states: &str) -> Result<Vec<Value>> {
     let mut sprints = Vec::new();
     let mut seen = HashSet::new();
     for board in pages(client, "board", &[("projectKeyOrId", project)])? {
@@ -40,22 +54,18 @@ pub fn sprints(client: &Client, project: &str) -> Result<Vec<Sprint>> {
             continue;
         };
         let path = format!("board/{id}/sprint");
-        let found = match pages(client, &path, &[("state", "active,future")]) {
+        let found = match pages(client, &path, &[("state", states)]) {
             Ok(found) => found,
             // A board with sprints turned off answers 400.
             Err(e) if status(&e) == Some(400) => continue,
             Err(e) => return Err(e),
         };
-        for s in found {
-            if let (Some(id), Some(name)) = (s["id"].as_u64(), s["name"].as_str())
-                && seen.insert(id)
-            {
-                sprints.push(Sprint {
-                    id,
-                    name: name.to_string(),
-                });
-            }
-        }
+        // A sprint shared by several boards is listed by each.
+        sprints.extend(
+            found
+                .into_iter()
+                .filter(|s| s["id"].as_u64().is_some_and(|id| seen.insert(id))),
+        );
     }
     Ok(sprints)
 }
@@ -86,7 +96,8 @@ fn refused(err: anyhow::Error) -> anyhow::Error {
         Some(e) if matches!(e.status, 401 | 403) => anyhow!(
             "The Jira Software API refused this login with HTTP {}: {}. Sprints are found \
              through that API, and an OAuth login such as acli's may lack its scopes. Log in with \
-             an API token through JIRA_API_TOKEN, JIRA_EMAIL, and JIRA_SITE to set a sprint.",
+             an API token through JIRA_API_TOKEN, JIRA_EMAIL, and JIRA_SITE to list or set \
+             sprints.",
             e.status,
             e.message
         ),
@@ -163,6 +174,28 @@ mod tests {
             .map(|s| format!("{} {}", s.id, s.name))
             .collect();
         assert_eq!(names, ["7 A Sprint 1", "8 A Sprint 2", "9 Shared"]);
+    }
+
+    #[test]
+    fn listed_sprints_keep_their_fields_in_the_states_asked() {
+        let mut server = Server::new();
+        server
+            .mock("GET", "/rest/agile/1.0/board")
+            .match_query(Matcher::Any)
+            .with_body(r#"{"isLast": true, "values": [{"id": 1, "type": "scrum"}]}"#)
+            .create();
+        server
+            .mock("GET", "/rest/agile/1.0/board/1/sprint")
+            .match_query(Matcher::UrlEncoded("state".into(), "closed".into()))
+            .with_body(
+                r#"{"isLast": true, "values": [{"id": 5, "name": "Old", "state": "closed"}]}"#,
+            )
+            .create();
+        let client = Client::for_tests(&server.url());
+        assert_eq!(
+            list(&client, "A", "closed").unwrap(),
+            [serde_json::json!({"id": 5, "name": "Old", "state": "closed"})]
+        );
     }
 
     #[test]

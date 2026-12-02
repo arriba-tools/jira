@@ -39,7 +39,7 @@ pub enum Command {
     /// List, download, upload, and delete attachments
     #[command(subcommand)]
     Attachment(AttachmentCommand),
-    /// List projects, and a project's components and versions
+    /// List projects, and a project's components, versions, and sprints
     #[command(subcommand)]
     Project(ProjectCommand),
     /// Convert between Markdown and Atlassian Document Format
@@ -477,12 +477,33 @@ pub enum ProjectCommand {
     /// List a project's versions with their status and release date, by the names issue edit and
     /// transition take
     Versions(ProjectArg),
+    /// List the sprints of a project's boards, the active and future ones issue edit and
+    /// transition take by default
+    Sprints(SprintsArgs),
 }
 
 #[derive(Args)]
 pub struct ProjectArg {
     /// Project key, such as PROJ
     pub project: String,
+}
+
+/// The state of a sprint.
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq)]
+pub enum SprintState {
+    Active,
+    Future,
+    Closed,
+}
+
+#[derive(Args)]
+pub struct SprintsArgs {
+    /// Project key, such as PROJ
+    pub project: String,
+
+    /// Only sprints in this state, repeatable or comma-separated (default: active, future)
+    #[arg(long, value_enum, value_name = "STATE", value_delimiter = ',')]
+    pub state: Vec<SprintState>,
 }
 
 #[derive(Args)]
