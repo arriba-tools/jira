@@ -143,11 +143,11 @@ pub enum IssueCommand {
     Search(SearchArgs),
     /// Create an issue, with a Markdown description
     Create(CreateArgs),
-    /// Edit an issue's summary, description, type, assignee, labels, fix versions, or components
+    /// Edit an issue's summary, description, type, assignee, labels, versions, or components
     // Boxed, as its many list flags make it the largest command.
     Edit(Box<EditArgs>),
-    /// Move an issue to a status, with a resolution, fix versions, or components, or list the
-    /// statuses it can move to
+    /// Move an issue to a status, with a resolution, versions, or components, or list the statuses
+    /// it can move to
     Transition(TransitionArgs),
     /// List, add, edit, and delete comments
     #[command(subcommand)]
@@ -272,6 +272,14 @@ pub struct EditArgs {
     #[arg(long, value_name = "VERSION", value_delimiter = ',')]
     pub remove_fix_version: Vec<String>,
 
+    /// Affects version to add by name, repeatable or comma-separated
+    #[arg(long, value_name = "VERSION", value_delimiter = ',')]
+    pub add_affects_version: Vec<String>,
+
+    /// Affects version to remove by name, repeatable or comma-separated
+    #[arg(long, value_name = "VERSION", value_delimiter = ',')]
+    pub remove_affects_version: Vec<String>,
+
     /// Component to add by name, repeatable or comma-separated
     #[arg(long, value_name = "COMPONENT", value_delimiter = ',')]
     pub add_component: Vec<String>,
@@ -315,6 +323,16 @@ pub struct TransitionArgs {
         requires = "status"
     )]
     pub fix_versions: Vec<String>,
+
+    /// Affects version to add by name where the transition's screen has the field, repeatable or
+    /// comma-separated
+    #[arg(
+        long = "affects-version",
+        value_name = "VERSION",
+        value_delimiter = ',',
+        requires = "status"
+    )]
+    pub affects_versions: Vec<String>,
 
     /// Component to add by name where the transition's screen has the field, repeatable or
     /// comma-separated
