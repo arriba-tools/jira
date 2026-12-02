@@ -125,7 +125,7 @@ jira-arriba issue edit PROJ-123 --sprint none      # back to the backlog
 
 Labels, fix and affects versions, and components are added and removed, so values not named stay.
 Versions and components go by name, matched ignoring case. A name the project lacks fails with the
-names it has, and nothing changes.
+names it has, and nothing changes. `project versions PROJ` and `project components PROJ` list them.
 
 `--sprint` takes the name of an active or future sprint on the project's boards. Sprints are found
 through the Jira Software API, which acli's OAuth login may lack the scopes for. When the error says
@@ -155,7 +155,12 @@ with its `id`, `name`, `path`, `size`, and `extracted_to`, the folder its zip wa
 ```bash
 jira-arriba project list
 jira-arriba project list --query platform
+jira-arriba project components PROJ
+jira-arriba project versions PROJ
 ```
+
+`project components` and `project versions` print the names `issue edit` and `issue transition`
+take. Versions show as released, unreleased, or archived, and issues cannot take archived ones.
 
 ## ADF and Raw API Calls
 
