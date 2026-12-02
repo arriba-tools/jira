@@ -143,11 +143,12 @@ pub enum IssueCommand {
     Search(SearchArgs),
     /// Create an issue, with a Markdown description
     Create(CreateArgs),
-    /// Edit an issue's summary, description, type, assignee, labels, versions, or components
+    /// Edit an issue's summary, description, type, assignee, labels, versions, components, or
+    /// sprint
     // Boxed, as its many list flags make it the largest command.
     Edit(Box<EditArgs>),
-    /// Move an issue to a status, with a resolution, versions, or components, or list the statuses
-    /// it can move to
+    /// Move an issue to a status, with a resolution, versions, components, or sprint, or list the
+    /// statuses it can move to
     Transition(TransitionArgs),
     /// List, add, edit, and delete comments
     #[command(subcommand)]
@@ -288,6 +289,10 @@ pub struct EditArgs {
     #[arg(long, value_name = "COMPONENT", value_delimiter = ',')]
     pub remove_component: Vec<String>,
 
+    /// Active or future sprint to move the issue into by name, or none for the backlog
+    #[arg(long, value_name = "SPRINT")]
+    pub sprint: Option<String>,
+
     /// Read the edits from a JSON file in acli's --generate-json layout; flags override its fields
     #[arg(long, value_name = "FILE")]
     pub from_json: Option<PathBuf>,
@@ -343,6 +348,11 @@ pub struct TransitionArgs {
         requires = "status"
     )]
     pub components: Vec<String>,
+
+    /// Active or future sprint to move the issue into by name, or none for the backlog, where the
+    /// transition's screen has the field
+    #[arg(long, value_name = "SPRINT", requires = "status")]
+    pub sprint: Option<String>,
 }
 
 #[derive(Subcommand)]

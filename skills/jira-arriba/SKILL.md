@@ -93,11 +93,11 @@ jira-arriba issue transition PROJ-123 --status Resolved --resolution Fixed
 jira-arriba issue transition PROJ-123 --status Resolved --resolution Fixed --fix-version 1.0.0
 ```
 
-`--resolution`, `--fix-version`, `--affects-version`, and `--component` set fields on the
-transition's screen, by name and ignoring case. Versions and components are added, so the issue
+`--resolution`, `--fix-version`, `--affects-version`, `--component`, and `--sprint` set fields on
+the transition's screen, by name and ignoring case. Versions and components are added, so the issue
 keeps its others. A transition whose screen requires a field the issue lacks fails before moving,
 naming the flag and the values it takes, so read the error and run it again with the flag. A field
-the screen lacks fails too: set versions and components with `issue edit` instead.
+the screen lacks fails too: set versions, components, and the sprint with `issue edit` instead.
 
 ## Create an Issue
 
@@ -119,11 +119,18 @@ jira-arriba issue edit PROJ-123 --assignee none     # unassign
 jira-arriba issue edit PROJ-123 --add-fix-version 1.0.0 --add-component Launcher
 jira-arriba issue edit PROJ-123 --remove-fix-version 0.9.0,0.9.1 --remove-component Legacy
 jira-arriba issue edit PROJ-123 --add-affects-version 0.9.1 --remove-affects-version 0.9.0
+jira-arriba issue edit PROJ-123 --sprint "PROJ Sprint 4"
+jira-arriba issue edit PROJ-123 --sprint none      # back to the backlog
 ```
 
 Labels, fix and affects versions, and components are added and removed, so values not named stay.
 Versions and components go by name, matched ignoring case. A name the project lacks fails with the
 names it has, and nothing changes.
+
+`--sprint` takes the name of an active or future sprint on the project's boards. Sprints are found
+through the Jira Software API, which acli's OAuth login may lack the scopes for. When the error says
+that API refused the login with HTTP 401 or 403, tell the user, who can log in with an API token
+through `JIRA_API_TOKEN`, `JIRA_EMAIL`, and `JIRA_SITE`. `--sprint none` needs no sprint lookup.
 
 ## Attachments
 
