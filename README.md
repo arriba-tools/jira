@@ -94,7 +94,7 @@ Wherever a command takes an issue `KEY`, it also takes the issue's URL.
 | `issue view <KEY>` | Show an issue with its description, comments, and attachments, rich text as Markdown |
 | `issue search --jql <JQL>` | Search issues, `--limit` or `--all`, with `--fields` to pick columns |
 | `issue create` | Create an issue from `--project`, `--type`, `--summary`, and a Markdown `--description` |
-| `issue edit <KEY>` | Change the summary, description, type, assignee, labels, fix and affects versions, or components |
+| `issue edit <KEY>` | Change the summary, description, type, assignee, labels, fix and affects versions, components, or sprint |
 | `issue transition <KEY> --status <NAME>` | Move an issue, with a `--resolution`, or `--list` where it can go |
 | `issue comment list <KEY>` | Print the comments as Markdown |
 | `issue comment add <KEY> [BODY]` | Add a comment, from the argument, `--file`, or stdin |
@@ -114,6 +114,12 @@ name it lacks fails before any issue changes.
 `--fix-version`, `--affects-version`, and `--component` to add, each repeatable or comma-separated.
 A field the screen lacks, a name it does not allow, or a required field with no value given and none
 on the issue fails before the issue moves, naming the flag and the values it takes.
+
+`--sprint` on `issue edit`, and on `issue transition` where the screen has the field, moves an issue
+into an active or future sprint of its project's boards by name, or to the backlog with
+`--sprint none`. It sets the Sprint field, whose ID it reads from the site's field list. Sprint
+names come from the Jira Software API, which acli's OAuth login may lack the scopes for; a 401 or
+403 from it says so, and a `JIRA_API_TOKEN` login reaches it.
 
 ### Attachments
 

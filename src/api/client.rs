@@ -64,6 +64,12 @@ impl Client {
         }
     }
 
+    /// Absolute URL of a path under Jira Software's Agile API, which sits beside the REST API.
+    pub fn agile(&self, path: &str) -> String {
+        let root = self.api.strip_suffix("/rest/api/3").unwrap_or(&self.api);
+        format!("{root}/rest/agile/1.0/{}", path.trim_start_matches('/'))
+    }
+
     fn url(&self, path: &str) -> String {
         if path.starts_with("https://") || path.starts_with("http://") {
             path.to_string()
@@ -198,6 +204,35 @@ impl Client {
     }
 }
 
+/// A non-2xx response, kept whole so callers can tell statuses apart.
+#[derive(Debug)]
+pub struct ApiError {
+    pub status: u16,
+    method: Method,
+    path: String,
+    /// Jira's own messages, or the status's reason when it sent none.
+    pub message: String,
+}
+
+impl std::fmt::Display for ApiError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self {
+            status,
+            method,
+            path,
+            message,
+        } = self;
+        write!(f, "Jira API {status} on {method} {path}: {message}")
+    }
+}
+
+impl std::error::Error for ApiError {}
+
+/// The HTTP status of a failed API call, when `err` is one.
+pub fn status(err: &anyhow::Error) -> Option<u16> {
+    err.downcast_ref::<ApiError>().map(|e| e.status)
+}
+
 /// Fail with Jira's own messages on a non-2xx response.
 fn check(resp: Response, method: &Method, path: &str) -> Result<Response> {
     let status = resp.status();
@@ -215,7 +250,13 @@ fn check(resp: Response, method: &Method, path: &str) -> Result<Response> {
             text.trim().to_string()
         }
     });
-    bail!("Jira API {} on {method} {path}: {message}", status.as_u16())
+    Err(ApiError {
+        status: status.as_u16(),
+        method: method.clone(),
+        path: path.to_string(),
+        message,
+    }
+    .into())
 }
 
 /// The messages in a Jira error body: `errorMessages` and the per-field `errors`.
@@ -327,6 +368,38 @@ mod tests {
         assert_eq!(
             client.post("y", &json!({})).unwrap_err().to_string(),
             "Jira API 500 on POST y: plain failure"
+        );
+    }
+
+    #[test]
+    fn errors_keep_their_status() {
+        let mut server = Server::new();
+        server
+            .mock("GET", "/board")
+            .with_status(401)
+            .with_body(r#"{"code": 401, "message": "Unauthorized; scope does not match"}"#)
+            .create();
+        let client = Client::for_tests(&server.url());
+        let err = client.get("board").unwrap_err();
+        assert_eq!(status(&err), Some(401));
+        assert_eq!(
+            err.downcast_ref::<ApiError>().unwrap().message,
+            "Unauthorized; scope does not match"
+        );
+        assert_eq!(status(&anyhow::anyhow!("other")), None);
+    }
+
+    #[test]
+    fn agile_paths_sit_beside_the_rest_api() {
+        let gateway = Client::for_tests("https://api.atlassian.com/ex/jira/c/rest/api/3");
+        assert_eq!(
+            gateway.agile("/board"),
+            "https://api.atlassian.com/ex/jira/c/rest/agile/1.0/board"
+        );
+        let site = Client::for_tests("https://x.atlassian.net/rest/api/3/");
+        assert_eq!(
+            site.agile("board/1/sprint"),
+            "https://x.atlassian.net/rest/agile/1.0/board/1/sprint"
         );
     }
 

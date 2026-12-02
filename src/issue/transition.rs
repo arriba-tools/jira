@@ -2,6 +2,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
 
 use super::fields::{self, AFFECTS_VERSIONS, COMPONENTS, FIX_VERSIONS, Field, RESOLUTION};
+use crate::api::agile;
 use crate::api::issues::{self, Transition, parse_key};
 use crate::cli::TransitionArgs;
 use crate::context::Ctx;
@@ -26,7 +27,10 @@ pub fn run(ctx: &Ctx, args: TransitionArgs) -> Result<()> {
         return Ok(());
     };
     let transition = issues::find_transition(&transitions, &status)?;
-    let screen = screen(&key, transition, &args)?;
+    let mut screen = screen(&key, transition, &args)?;
+    if let Some(name) = &args.sprint {
+        set_sprint(ctx, &key, transition, name, &mut screen)?;
+    }
     // Required fields left unset still pass when the issue already holds a value for them.
     let unset = unset_required(transition, &screen);
     let wanted: Vec<&str> = std::iter::once("status")
@@ -119,6 +123,28 @@ fn screen(key: &str, transition: &Transition, args: &TransitionArgs) -> Result<S
     Ok(screen)
 }
 
+/// Put issue `key` in sprint `name`, or in the backlog for `none`, through the transition's
+/// screen. The Sprint field's ID differs between sites, so it is looked up first.
+fn set_sprint(
+    ctx: &Ctx,
+    key: &str,
+    transition: &Transition,
+    name: &str,
+    screen: &mut Screen,
+) -> Result<()> {
+    let id = agile::sprint_field(&ctx.client)?;
+    if !transition.fields.contains_key(&id) {
+        bail!(
+            "{} has no Sprint field on its screen. Use issue edit --sprint instead.",
+            transition.name
+        );
+    }
+    let value = fields::sprint(key, name, |project| agile::sprints(&ctx.client, project))?;
+    screen.fields.insert(id, value);
+    screen.names.push("sprint");
+    Ok(())
+}
+
 /// The metadata of `field` on the transition's screen. A field missing from it that `issue edit`
 /// sets points there.
 fn on_screen<'a>(transition: &'a Transition, field: &Field) -> Result<&'a Value> {
@@ -164,7 +190,11 @@ fn check_required(transition: &Transition, unset: &[&str], current: &Value) -> R
         .map(|id| {
             let meta = &transition.fields[*id];
             let name = meta["name"].as_str().unwrap_or(*id);
-            match flags(id).map(|(flag, _)| flag) {
+            let sprint = meta["schema"]["custom"] == agile::SPRINT_TYPE;
+            let flag = flags(id)
+                .map(|(flag, _)| flag)
+                .or(sprint.then_some("--sprint"));
+            match flag {
                 Some(flag) if meta["allowedValues"].is_array() => format!(
                     "{} requires {name}. Pass {flag} with one of: {}.",
                     transition.name,
@@ -236,6 +266,7 @@ mod tests {
             fix_versions: vec![],
             affects_versions: vec![],
             components: vec![],
+            sprint: None,
         };
         run(&ctx(&server, true), args).unwrap();
         post.assert();
@@ -248,6 +279,7 @@ mod tests {
             fix_versions: vec![],
             affects_versions: vec![],
             components: vec![],
+            sprint: None,
         };
         run(&ctx(&server, false), listing).unwrap();
     }
@@ -261,10 +293,11 @@ mod tests {
             fix_versions: vec![],
             affects_versions: vec![],
             components: vec![],
+            sprint: None,
         }
     }
 
-    /// A workflow whose Resolve Issue screen takes a resolution and versions, and whose
+    /// A workflow whose Resolve Issue screen takes a resolution, versions, and a sprint, and whose
     /// Close Issue screen also requires a field no flag sets.
     fn workflow() -> ServerGuard {
         let mut server = Server::new();
@@ -286,7 +319,9 @@ mod tests {
                         "versions": {"required": false, "name": "Affects versions",
                             "operations": ["set", "add", "remove"],
                             "allowedValues": [{"id": "100", "name": "1.0.0"}]},
-                        "assignee": {"required": false, "name": "Assignee", "operations": ["set"]}
+                        "assignee": {"required": false, "name": "Assignee", "operations": ["set"]},
+                        "customfield_10020": {"required": false, "name": "Sprint",
+                            "schema": {"custom": "com.pyxis.greenhopper.jira:gh-sprint"}}
                     }},
                     {"id": "2", "name": "Close Issue", "to": {"name": "Closed"}, "fields": {
                         "resolution": {"required": true, "name": "Resolution",
@@ -406,5 +441,80 @@ mod tests {
         );
         reads.assert();
         post.assert();
+    }
+
+    #[test]
+    fn a_sprint_goes_on_the_screen_that_has_it() {
+        let mut server = workflow();
+        server
+            .mock("GET", "/field")
+            .with_body(
+                r#"[{"id": "customfield_10020", "schema": {"custom": "com.pyxis.greenhopper.jira:gh-sprint"}}]"#,
+            )
+            .create();
+        server
+            .mock("GET", "/rest/agile/1.0/board")
+            .match_query(Matcher::UrlEncoded("projectKeyOrId".into(), "A".into()))
+            .with_body(r#"{"isLast": true, "values": [{"id": 1, "type": "scrum"}]}"#)
+            .create();
+        server
+            .mock("GET", "/rest/agile/1.0/board/1/sprint")
+            .match_query(Matcher::Any)
+            .with_body(r#"{"isLast": true, "values": [{"id": 7, "name": "A Sprint 1"}]}"#)
+            .create();
+        server
+            .mock("GET", "/issue/A-1")
+            .match_query(Matcher::UrlEncoded("fields".into(), "status".into()))
+            .with_body(r#"{"fields": {"status": {"name": "Open"}}}"#)
+            .create();
+        let post = server
+            .mock("POST", "/issue/A-1/transitions")
+            .match_body(Matcher::Json(json!({
+                "transition": {"id": "5"},
+                "fields": {"resolution": {"id": "1"}, "customfield_10020": 7}
+            })))
+            .with_status(204)
+            .create();
+        let resolve = TransitionArgs {
+            resolution: Some("Fixed".into()),
+            sprint: Some("A Sprint 1".into()),
+            ..to("Resolved")
+        };
+        run(&ctx(&server, true), resolve).unwrap();
+        post.assert();
+        let close = TransitionArgs {
+            sprint: Some("A Sprint 1".into()),
+            ..to("Closed")
+        };
+        assert_eq!(
+            run(&ctx(&server, true), close).unwrap_err().to_string(),
+            "Close Issue has no Sprint field on its screen. Use issue edit --sprint instead."
+        );
+    }
+
+    #[test]
+    fn a_required_sprint_names_its_flag() {
+        let mut fields = Map::new();
+        fields.insert(
+            "customfield_10020".into(),
+            json!({"required": true, "name": "Sprint",
+                   "schema": {"custom": "com.pyxis.greenhopper.jira:gh-sprint"}}),
+        );
+        let plan = Transition {
+            id: "4".into(),
+            name: "Plan".into(),
+            to: "Planned".into(),
+            fields,
+        };
+        assert_eq!(
+            check_required(
+                &plan,
+                &["customfield_10020"],
+                &json!({"customfield_10020": null})
+            )
+            .unwrap_err()
+            .to_string(),
+            "Plan requires Sprint. Pass --sprint."
+        );
     }
 }

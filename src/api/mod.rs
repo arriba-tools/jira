@@ -2,6 +2,7 @@
 //! requests and read its responses.
 
 pub mod activity;
+pub mod agile;
 pub mod attachments;
 mod client;
 pub mod comments;
@@ -9,4 +10,4 @@ pub mod issues;
 pub mod projects;
 pub mod users;
 
-pub use client::{Client, init_tls};
+pub use client::{ApiError, Client, init_tls, status};

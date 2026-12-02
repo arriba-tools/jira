@@ -3,6 +3,8 @@
 use anyhow::{Result, bail};
 use serde_json::{Value, json};
 
+use crate::api::agile::Sprint;
+
 /// A field set by the names of its values.
 #[derive(Debug, PartialEq)]
 pub struct Field {
@@ -38,10 +40,60 @@ pub const RESOLUTION: Field = Field {
     noun: "resolution",
 };
 
+/// The project key of an issue key, as `PROJ` of `PROJ-123`.
+pub fn project_key(key: &str) -> &str {
+    key.rsplit_once('-').map_or(key, |(p, _)| p)
+}
+
 /// The project of an issue key, as `Project PROJ`, for naming where values come from.
 pub fn project(key: &str) -> String {
-    let code = key.rsplit_once('-').map_or(key, |(p, _)| p);
-    format!("Project {code}")
+    format!("Project {}", project_key(key))
+}
+
+/// The Sprint field value that moves issue `key` into its project's active or future sprint
+/// `name`, matched exactly, then ignoring case, or `none` for the backlog. `sprints` lists a
+/// project's sprints, and is only called for a name.
+pub fn sprint(
+    key: &str,
+    name: &str,
+    sprints: impl FnOnce(&str) -> Result<Vec<Sprint>>,
+) -> Result<Value> {
+    let name = name.trim();
+    if name.eq_ignore_ascii_case("none") {
+        return Ok(Value::Null);
+    }
+    let all = sprints(project_key(key))?;
+    let exact: Vec<&Sprint> = all.iter().filter(|s| s.name == name).collect();
+    let matched = if exact.is_empty() {
+        all.iter()
+            .filter(|s| s.name.eq_ignore_ascii_case(name))
+            .collect()
+    } else {
+        exact
+    };
+    match matched.as_slice() {
+        [one] => Ok(json!(one.id)),
+        [] => {
+            let names: Vec<&str> = all.iter().map(|s| s.name.as_str()).collect();
+            bail!(
+                "{} has no active or future sprint {name}. Available: {}",
+                project(key),
+                if names.is_empty() {
+                    "none".into()
+                } else {
+                    names.join(", ")
+                }
+            )
+        }
+        many => {
+            let ids: Vec<String> = many.iter().map(|s| s.id.to_string()).collect();
+            bail!(
+                "{} has several sprints named {name}, with IDs {}",
+                project(key),
+                ids.join(", ")
+            )
+        }
+    }
 }
 
 /// A reference to the value named `name` among those `meta` allows, matched exactly, then
@@ -133,6 +185,44 @@ mod tests {
     fn projects_come_from_keys() {
         assert_eq!(project("RL-17"), "Project RL");
         assert_eq!(project("D4T-1"), "Project D4T");
+        assert_eq!(project_key("D4T-1"), "D4T");
+    }
+
+    #[test]
+    fn sprints_resolve_by_name_or_to_the_backlog() {
+        let list = |project: &str| {
+            assert_eq!(project, "A");
+            let sprint = |id, name: &str| Sprint {
+                id,
+                name: name.into(),
+            };
+            Ok(vec![
+                sprint(7, "A Sprint 1"),
+                sprint(8, "a sprint 1"),
+                sprint(9, "Next"),
+                sprint(10, "Twin"),
+                sprint(11, "twin"),
+            ])
+        };
+        assert_eq!(sprint("A-1", "A Sprint 1", list).unwrap(), json!(7));
+        assert_eq!(sprint("A-1", " next ", list).unwrap(), json!(9));
+        let unlisted = |_: &str| -> Result<Vec<Sprint>> { panic!("listed sprints for none") };
+        assert_eq!(sprint("A-1", "None", unlisted).unwrap(), Value::Null);
+        assert_eq!(
+            sprint("A-1", "Later", list).unwrap_err().to_string(),
+            "Project A has no active or future sprint Later. Available: A Sprint 1, a sprint 1, \
+             Next, Twin, twin"
+        );
+        assert_eq!(
+            sprint("A-1", "TWIN", list).unwrap_err().to_string(),
+            "Project A has several sprints named TWIN, with IDs 10, 11"
+        );
+        assert_eq!(
+            sprint("A-1", "Any", |_| Ok(vec![]))
+                .unwrap_err()
+                .to_string(),
+            "Project A has no active or future sprint Any. Available: none"
+        );
     }
 
     #[test]

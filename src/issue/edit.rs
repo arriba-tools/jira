@@ -4,7 +4,7 @@ use serde_json::{Map, Value, json};
 use super::fields::{self, AFFECTS_VERSIONS, COMPONENTS, FIX_VERSIONS, Field};
 use super::{body, load_spec, spec_description, spec_string, spec_strings};
 use crate::api::issues::{self, parse_key};
-use crate::api::users;
+use crate::api::{agile, users};
 use crate::cli::EditArgs;
 use crate::context::Ctx;
 use crate::output::print_json;
@@ -37,20 +37,17 @@ pub fn run(ctx: &Ctx, args: EditArgs) -> Result<()> {
     let change = changes(&args, &spec, description, |who| {
         users::account_id(&ctx.client, who)
     })?;
+    let sprint_field = match change.sprint {
+        Some(_) => Some(agile::sprint_field(&ctx.client)?),
+        None => None,
+    };
     // Names resolve against each issue's edit screen, all before the first issue changes.
-    let updates: Vec<Map<String, Value>> = keys
+    let edits: Vec<(Map<String, Value>, Map<String, Value>)> = keys
         .iter()
-        .map(|key| {
-            let mut update = change.update.clone();
-            if !change.named.is_empty() {
-                let meta = issues::edit_meta(&ctx.client, key)?;
-                update.extend(named_ops(key, &meta, &change.named)?);
-            }
-            Ok(update)
-        })
+        .map(|key| for_issue(ctx, key, &change, sprint_field.as_deref()))
         .collect::<Result<_>>()?;
-    for (key, update) in keys.iter().zip(updates) {
-        issues::edit(&ctx.client, key, change.fields.clone(), update)?;
+    for (key, (fields, update)) in keys.iter().zip(edits) {
+        issues::edit(&ctx.client, key, fields, update)?;
         if !ctx.json {
             println!("Updated {key}: {}", change.names.join(", "));
         }
@@ -68,7 +65,35 @@ struct Change {
     update: Map<String, Value>,
     /// Values added and removed by name, which resolve per issue.
     named: Vec<Named>,
+    /// Sprint to move into by name, or `none`, which resolves per issue.
+    sprint: Option<String>,
     names: Vec<&'static str>,
+}
+
+/// The fields and `update` operations for issue `key`: the shared change, with names resolved
+/// against the issue's edit screen and its project's sprints. `sprint_field` is the Sprint
+/// field's ID, when the change sets a sprint.
+fn for_issue(
+    ctx: &Ctx,
+    key: &str,
+    change: &Change,
+    sprint_field: Option<&str>,
+) -> Result<(Map<String, Value>, Map<String, Value>)> {
+    let mut fields = change.fields.clone();
+    let mut update = change.update.clone();
+    if change.named.is_empty() && change.sprint.is_none() {
+        return Ok((fields, update));
+    }
+    let meta = issues::edit_meta(&ctx.client, key)?;
+    update.extend(named_ops(key, &meta, &change.named)?);
+    if let (Some(name), Some(id)) = (&change.sprint, sprint_field) {
+        if !meta.contains_key(id) {
+            bail!("{key} has no Sprint field on its edit screen");
+        }
+        let value = fields::sprint(key, name, |project| agile::sprints(&ctx.client, project))?;
+        fields.insert(id.into(), value);
+    }
+    Ok((fields, update))
 }
 
 /// Values of a multi-value field to add and remove, by name.
@@ -175,10 +200,14 @@ fn changes(
             change.names.push(field.id);
         }
     }
+    if let Some(sprint) = &args.sprint {
+        change.sprint = Some(sprint.clone());
+        change.names.push("sprint");
+    }
     if change.names.is_empty() {
         bail!(
-            "Nothing to change. Pass --summary, --description, --type, --assignee, or a label, \
-             version, or component flag."
+            "Nothing to change. Pass --summary, --description, --type, --assignee, --sprint, or \
+             a label, version, or component flag."
         );
     }
     Ok(change)
@@ -225,6 +254,7 @@ mod tests {
             remove_affects_version: vec![],
             add_component: vec![],
             remove_component: vec![],
+            sprint: None,
             from_json: None,
             adf: false,
         }
@@ -372,5 +402,66 @@ mod tests {
             "B-1 has no Fix versions field on its edit screen"
         );
         put.assert();
+    }
+
+    #[test]
+    fn a_sprint_is_set_by_id_or_cleared_for_the_backlog() {
+        let mut server = Server::new();
+        server
+            .mock("GET", "/field")
+            .with_body(
+                r#"[{"id": "customfield_10020", "schema": {"custom": "com.pyxis.greenhopper.jira:gh-sprint"}}]"#,
+            )
+            .create();
+        server
+            .mock("GET", "/issue/A-1/editmeta")
+            .with_body(
+                r#"{"fields": {"customfield_10020": {"name": "Sprint", "operations": ["set"]}}}"#,
+            )
+            .create();
+        server
+            .mock("GET", "/issue/B-1/editmeta")
+            .with_body(r#"{"fields": {"summary": {}}}"#)
+            .create();
+        let boards = server
+            .mock("GET", "/rest/agile/1.0/board")
+            .match_query(Matcher::UrlEncoded("projectKeyOrId".into(), "A".into()))
+            .with_body(r#"{"isLast": true, "values": [{"id": 1, "type": "scrum"}]}"#)
+            .expect(1)
+            .create();
+        server
+            .mock("GET", "/rest/agile/1.0/board/1/sprint")
+            .match_query(Matcher::Any)
+            .with_body(r#"{"isLast": true, "values": [{"id": 7, "name": "A Sprint 1"}]}"#)
+            .create();
+        let into = server
+            .mock("PUT", "/issue/A-1")
+            .match_body(Matcher::Json(json!({"fields": {"customfield_10020": 7}})))
+            .with_status(204)
+            .create();
+        let out = server
+            .mock("PUT", "/issue/A-1")
+            .match_body(Matcher::Json(
+                json!({"fields": {"customfield_10020": null}}),
+            ))
+            .with_status(204)
+            .create();
+        let sprint = |key: &str, name: &str| EditArgs {
+            key: Some(key.into()),
+            sprint: Some(name.into()),
+            ..args()
+        };
+        run(&ctx(&server), sprint("A-1", "a sprint 1")).unwrap();
+        // The backlog needs no sprint listing.
+        run(&ctx(&server), sprint("A-1", "none")).unwrap();
+        assert_eq!(
+            run(&ctx(&server), sprint("B-1", "A Sprint 1"))
+                .unwrap_err()
+                .to_string(),
+            "B-1 has no Sprint field on its edit screen"
+        );
+        into.assert();
+        out.assert();
+        boards.assert();
     }
 }
