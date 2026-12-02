@@ -129,10 +129,16 @@ pub struct Transition {
     pub name: String,
     /// Status the transition leads to.
     pub to: String,
+    /// Fields its screen takes, by field ID, with whether each is required and its allowed values.
+    #[serde(skip)]
+    pub fields: Map<String, Value>,
 }
 
 pub fn transitions(client: &Client, key: &str) -> Result<Vec<Transition>> {
-    let v = client.get(&format!("issue/{key}/transitions"))?;
+    let v = client.get_query(
+        &format!("issue/{key}/transitions"),
+        &[("expand", "transitions.fields")],
+    )?;
     Ok(v["transitions"]
         .as_array()
         .map(|a| {
@@ -141,6 +147,7 @@ pub fn transitions(client: &Client, key: &str) -> Result<Vec<Transition>> {
                     id: t["id"].as_str().unwrap_or_default().to_string(),
                     name: t["name"].as_str().unwrap_or_default().to_string(),
                     to: t["to"]["name"].as_str().unwrap_or_default().to_string(),
+                    fields: t["fields"].as_object().cloned().unwrap_or_default(),
                 })
                 .collect()
         })
@@ -165,11 +172,23 @@ pub fn find_transition<'a>(transitions: &'a [Transition], status: &str) -> Resul
         })
 }
 
-pub fn transition(client: &Client, key: &str, id: &str) -> Result<()> {
-    client.post(
-        &format!("issue/{key}/transitions"),
-        &json!({ "transition": { "id": id } }),
-    )?;
+/// Move an issue through transition `id`, setting `fields` and applying `update` operations on
+/// its screen.
+pub fn transition(
+    client: &Client,
+    key: &str,
+    id: &str,
+    fields: Map<String, Value>,
+    update: Map<String, Value>,
+) -> Result<()> {
+    let mut body = json!({ "transition": { "id": id } });
+    if !fields.is_empty() {
+        body["fields"] = Value::Object(fields);
+    }
+    if !update.is_empty() {
+        body["update"] = Value::Object(update);
+    }
+    client.post(&format!("issue/{key}/transitions"), &body)?;
     Ok(())
 }
 
@@ -238,11 +257,13 @@ mod tests {
                 id: "1".into(),
                 name: "Close Issue".into(),
                 to: "Closed".into(),
+                fields: Map::new(),
             },
             Transition {
                 id: "2".into(),
                 name: "Start".into(),
                 to: "In Progress".into(),
+                fields: Map::new(),
             },
         ];
         assert_eq!(find_transition(&ts, "closed").unwrap().id, "1");
@@ -259,6 +280,7 @@ mod tests {
         let mut server = Server::new();
         server
             .mock("GET", "/issue/A-1/transitions")
+            .match_query(Matcher::Any)
             .with_body(r#"{"transitions": [{"id": "31", "name": "Done", "to": {"name": "Done"}}]}"#)
             .create();
         let post = server
@@ -269,7 +291,46 @@ mod tests {
         let client = Client::for_tests(&server.url());
         let ts = transitions(&client, "A-1").unwrap();
         assert_eq!(ts[0].to, "Done");
-        transition(&client, "A-1", "31").unwrap();
+        transition(&client, "A-1", "31", Map::new(), Map::new()).unwrap();
+        post.assert();
+    }
+
+    #[test]
+    fn transitions_read_their_screens_and_post_its_fields() {
+        let mut server = Server::new();
+        server
+            .mock("GET", "/issue/A-1/transitions")
+            .match_query(Matcher::UrlEncoded(
+                "expand".into(),
+                "transitions.fields".into(),
+            ))
+            .with_body(
+                r#"{"transitions": [{"id": "5", "name": "Resolve", "to": {"name": "Resolved"},
+                    "fields": {"resolution": {"required": true}}}]}"#,
+            )
+            .create();
+        let post = server
+            .mock("POST", "/issue/A-1/transitions")
+            .match_body(Matcher::Json(json!({
+                "transition": {"id": "5"},
+                "fields": {"resolution": {"id": "1"}},
+                "update": {"fixVersions": [{"add": {"id": "100"}}]}
+            })))
+            .with_status(204)
+            .create();
+        let client = Client::for_tests(&server.url());
+        let ts = transitions(&client, "A-1").unwrap();
+        assert_eq!(ts[0].fields["resolution"]["required"], true);
+        // The screen stays out of a listing's JSON.
+        assert_eq!(
+            serde_json::to_value(&ts[0]).unwrap(),
+            json!({"id": "5", "name": "Resolve", "to": "Resolved"})
+        );
+        let mut fields = Map::new();
+        fields.insert("resolution".into(), json!({"id": "1"}));
+        let mut update = Map::new();
+        update.insert("fixVersions".into(), json!([{"add": {"id": "100"}}]));
+        transition(&client, "A-1", "5", fields, update).unwrap();
         post.assert();
     }
 

@@ -146,7 +146,8 @@ pub enum IssueCommand {
     /// Edit an issue's summary, description, type, assignee, labels, fix versions, or components
     // Boxed, as its many list flags make it the largest command.
     Edit(Box<EditArgs>),
-    /// Move an issue to a status, or list the statuses it can move to
+    /// Move an issue to a status, with a resolution, fix versions, or components, or list the
+    /// statuses it can move to
     Transition(TransitionArgs),
     /// List, add, edit, and delete comments
     #[command(subcommand)]
@@ -300,6 +301,30 @@ pub struct TransitionArgs {
     /// List the transitions the issue can take
     #[arg(short, long)]
     pub list: bool,
+
+    /// Resolution to set by name, such as Fixed, where the transition's screen has the field
+    #[arg(long, requires = "status")]
+    pub resolution: Option<String>,
+
+    /// Fix version to add by name where the transition's screen has the field, repeatable or
+    /// comma-separated
+    #[arg(
+        long = "fix-version",
+        value_name = "VERSION",
+        value_delimiter = ',',
+        requires = "status"
+    )]
+    pub fix_versions: Vec<String>,
+
+    /// Component to add by name where the transition's screen has the field, repeatable or
+    /// comma-separated
+    #[arg(
+        long = "component",
+        value_name = "COMPONENT",
+        value_delimiter = ',',
+        requires = "status"
+    )]
+    pub components: Vec<String>,
 }
 
 #[derive(Subcommand)]

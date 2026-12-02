@@ -89,8 +89,15 @@ List where the issue can go, then move it. Status names match ignoring case.
 ```bash
 jira-arriba issue transition PROJ-123 --list
 jira-arriba issue transition PROJ-123 --status "In Progress"
-jira-arriba issue transition PROJ-123 --status Resolved
+jira-arriba issue transition PROJ-123 --status Resolved --resolution Fixed
+jira-arriba issue transition PROJ-123 --status Resolved --resolution Fixed --fix-version 1.0.0
 ```
+
+`--resolution`, `--fix-version`, and `--component` set fields on the transition's screen, by name and
+ignoring case. Fix versions and components are added, so the issue keeps its others. A transition
+whose screen requires a field the issue lacks fails before moving, naming the flag and the values it
+takes, so read the error and run it again with the flag. A field the screen lacks fails too: set fix
+versions and components with `issue edit` instead.
 
 ## Create an Issue
 

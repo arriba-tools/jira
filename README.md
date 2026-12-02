@@ -95,7 +95,7 @@ Wherever a command takes an issue `KEY`, it also takes the issue's URL.
 | `issue search --jql <JQL>` | Search issues, `--limit` or `--all`, with `--fields` to pick columns |
 | `issue create` | Create an issue from `--project`, `--type`, `--summary`, and a Markdown `--description` |
 | `issue edit <KEY>` | Change the summary, description, type, assignee, labels, fix versions, or components |
-| `issue transition <KEY> --status <NAME>` | Move an issue, or `--list` where it can go |
+| `issue transition <KEY> --status <NAME>` | Move an issue, with a `--resolution`, or `--list` where it can go |
 | `issue comment list <KEY>` | Print the comments as Markdown |
 | `issue comment add <KEY> [BODY]` | Add a comment, from the argument, `--file`, or stdin |
 | `issue comment edit <KEY> <ID> [BODY]` | Replace a comment |
@@ -109,6 +109,11 @@ Wherever a command takes an issue `KEY`, it also takes the issue's URL.
 comma-separated, and keeps the values it is not told to change. Versions and components go by name,
 matched ignoring case against the ones the issue's project has, and a name it lacks fails before any
 issue changes.
+
+`issue transition` sets the fields the transition's screen takes: `--resolution` by name, and
+`--fix-version` and `--component` to add, each repeatable or comma-separated. A field the screen
+lacks, a name it does not allow, or a required field with no value given and none on the issue
+fails before the issue moves, naming the flag and the values it takes.
 
 ### Attachments
 
@@ -221,6 +226,13 @@ Create a bug with a description from a file, then move it along:
 ```
 jira-arriba issue create -p PROJ -t Bug -s "Crash on start" --description-file bug.md
 jira-arriba issue transition PROJ-124 --status "In Progress"
+```
+
+Resolve it as fixed in a release, adding the component its screen lacks with an edit:
+
+```
+jira-arriba issue edit PROJ-124 --add-component Launcher
+jira-arriba issue transition PROJ-124 --status Resolved --resolution Fixed --fix-version 1.0.0
 ```
 
 Call the REST API yourself with the same login:
