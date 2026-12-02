@@ -26,6 +26,12 @@ pub const COMPONENTS: Field = Field {
     noun: "component",
 };
 
+pub const RESOLUTION: Field = Field {
+    id: "resolution",
+    name: "Resolution",
+    noun: "resolution",
+};
+
 /// The project of an issue key, as `Project PROJ`, for naming where values come from.
 pub fn project(key: &str) -> String {
     let code = key.rsplit_once('-').map_or(key, |(p, _)| p);
