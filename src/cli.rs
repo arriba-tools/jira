@@ -39,7 +39,7 @@ pub enum Command {
     /// List, download, upload, and delete attachments
     #[command(subcommand)]
     Attachment(AttachmentCommand),
-    /// List projects
+    /// List projects, and a project's components and versions
     #[command(subcommand)]
     Project(ProjectCommand),
     /// Convert between Markdown and Atlassian Document Format
@@ -472,6 +472,17 @@ pub struct AttachmentDeleteArgs {
 pub enum ProjectCommand {
     /// List projects you can see
     List(ProjectListArgs),
+    /// List a project's components, by the names issue edit and transition take
+    Components(ProjectArg),
+    /// List a project's versions with their status and release date, by the names issue edit and
+    /// transition take
+    Versions(ProjectArg),
+}
+
+#[derive(Args)]
+pub struct ProjectArg {
+    /// Project key, such as PROJ
+    pub project: String,
 }
 
 #[derive(Args)]

@@ -34,6 +34,18 @@ pub fn list(client: &Client, query: Option<&str>, limit: Option<usize>) -> Resul
     Ok(projects)
 }
 
+/// The components of project `key`.
+pub fn components(client: &Client, key: &str) -> Result<Vec<Value>> {
+    let list = client.get(&format!("project/{key}/components"))?;
+    Ok(list.as_array().cloned().unwrap_or_default())
+}
+
+/// The versions of project `key`, archived ones included, in the project's release order.
+pub fn versions(client: &Client, key: &str) -> Result<Vec<Value>> {
+    let list = client.get(&format!("project/{key}/versions"))?;
+    Ok(list.as_array().cloned().unwrap_or_default())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -60,5 +72,26 @@ mod tests {
         assert_eq!(all.len(), 3);
         let some = list(&client, Some("d"), Some(2)).unwrap();
         assert_eq!(some.len(), 2);
+    }
+
+    #[test]
+    fn components_and_versions_come_from_the_project() {
+        let mut server = Server::new();
+        server
+            .mock("GET", "/project/A/components")
+            .with_body(r#"[{"id": "1", "name": "Launcher"}]"#)
+            .create();
+        server
+            .mock("GET", "/project/A/versions")
+            .with_body(r#"[{"id": "2", "name": "0.9.0"}, {"id": "3", "name": "1.0.0"}]"#)
+            .create();
+        let client = Client::for_tests(&server.url());
+        let names = |list: Vec<Value>| -> Vec<String> {
+            list.iter()
+                .map(|v| v["name"].as_str().unwrap().to_string())
+                .collect()
+        };
+        assert_eq!(names(components(&client, "A").unwrap()), ["Launcher"]);
+        assert_eq!(names(versions(&client, "A").unwrap()), ["0.9.0", "1.0.0"]);
     }
 }
