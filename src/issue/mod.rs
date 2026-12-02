@@ -1,6 +1,7 @@
 mod comment;
 mod create;
 mod edit;
+mod fields;
 mod search;
 mod transition;
 mod view;
@@ -20,7 +21,7 @@ pub fn run(ctx: &Ctx, cmd: IssueCommand) -> Result<()> {
         IssueCommand::View(args) => view::run(ctx, args),
         IssueCommand::Search(args) => search::run(ctx, args),
         IssueCommand::Create(args) => create::run(ctx, args),
-        IssueCommand::Edit(args) => edit::run(ctx, args),
+        IssueCommand::Edit(args) => edit::run(ctx, *args),
         IssueCommand::Transition(args) => transition::run(ctx, args),
         IssueCommand::Comment(cmd) => comment::run(ctx, cmd),
     }

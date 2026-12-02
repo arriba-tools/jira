@@ -143,8 +143,9 @@ pub enum IssueCommand {
     Search(SearchArgs),
     /// Create an issue, with a Markdown description
     Create(CreateArgs),
-    /// Edit an issue's summary, description, type, assignee, or labels
-    Edit(EditArgs),
+    /// Edit an issue's summary, description, type, assignee, labels, fix versions, or components
+    // Boxed, as its many list flags make it the largest command.
+    Edit(Box<EditArgs>),
     /// Move an issue to a status, or list the statuses it can move to
     Transition(TransitionArgs),
     /// List, add, edit, and delete comments
@@ -261,6 +262,22 @@ pub struct EditArgs {
     /// Label to remove, repeatable or comma-separated
     #[arg(long, value_name = "LABEL", value_delimiter = ',')]
     pub remove_label: Vec<String>,
+
+    /// Fix version to add by name, repeatable or comma-separated
+    #[arg(long, value_name = "VERSION", value_delimiter = ',')]
+    pub add_fix_version: Vec<String>,
+
+    /// Fix version to remove by name, repeatable or comma-separated
+    #[arg(long, value_name = "VERSION", value_delimiter = ',')]
+    pub remove_fix_version: Vec<String>,
+
+    /// Component to add by name, repeatable or comma-separated
+    #[arg(long, value_name = "COMPONENT", value_delimiter = ',')]
+    pub add_component: Vec<String>,
+
+    /// Component to remove by name, repeatable or comma-separated
+    #[arg(long, value_name = "COMPONENT", value_delimiter = ',')]
+    pub remove_component: Vec<String>,
 
     /// Read the edits from a JSON file in acli's --generate-json layout; flags override its fields
     #[arg(long, value_name = "FILE")]

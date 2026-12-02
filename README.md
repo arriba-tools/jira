@@ -94,7 +94,7 @@ Wherever a command takes an issue `KEY`, it also takes the issue's URL.
 | `issue view <KEY>` | Show an issue with its description, comments, and attachments, rich text as Markdown |
 | `issue search --jql <JQL>` | Search issues, `--limit` or `--all`, with `--fields` to pick columns |
 | `issue create` | Create an issue from `--project`, `--type`, `--summary`, and a Markdown `--description` |
-| `issue edit <KEY>` | Change the summary, description, type, assignee, or labels |
+| `issue edit <KEY>` | Change the summary, description, type, assignee, labels, fix versions, or components |
 | `issue transition <KEY> --status <NAME>` | Move an issue, or `--list` where it can go |
 | `issue comment list <KEY>` | Print the comments as Markdown |
 | `issue comment add <KEY> [BODY]` | Add a comment, from the argument, `--file`, or stdin |
@@ -103,6 +103,12 @@ Wherever a command takes an issue `KEY`, it also takes the issue's URL.
 
 `issue create` and `issue edit` also take `--from-json` with a file in the layout acli's
 `--generate-json` prints, and flags override its fields.
+
+`issue edit` adds and removes labels, fix versions, and components with `--add-label`,
+`--add-fix-version`, `--add-component`, and their `--remove-` twins, each repeatable or
+comma-separated, and keeps the values it is not told to change. Versions and components go by name,
+matched ignoring case against the ones the issue's project has, and a name it lacks fails before any
+issue changes.
 
 ### Attachments
 

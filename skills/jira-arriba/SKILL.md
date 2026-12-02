@@ -109,7 +109,13 @@ jira-arriba issue edit PROJ-123 --summary "Updated summary"
 jira-arriba issue edit PROJ-123 --description-file description.md
 jira-arriba issue edit PROJ-123 --assignee @me --add-label needs-review --remove-label triage
 jira-arriba issue edit PROJ-123 --assignee none     # unassign
+jira-arriba issue edit PROJ-123 --add-fix-version 1.0.0 --add-component Launcher
+jira-arriba issue edit PROJ-123 --remove-fix-version 0.9.0,0.9.1 --remove-component Legacy
 ```
+
+Labels, fix versions, and components are added and removed, so values not named stay. Versions and
+components go by name, matched ignoring case. A name the project lacks fails with the names it has,
+and nothing changes.
 
 ## Attachments
 

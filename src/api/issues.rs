@@ -115,6 +115,13 @@ pub fn edit(
     Ok(())
 }
 
+/// The fields an edit of the issue can change, by field ID, with their operations and allowed
+/// values.
+pub fn edit_meta(client: &Client, key: &str) -> Result<Map<String, Value>> {
+    let v = client.get(&format!("issue/{key}/editmeta"))?;
+    Ok(v["fields"].as_object().cloned().unwrap_or_default())
+}
+
 /// A status change the issue can make.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Transition {
