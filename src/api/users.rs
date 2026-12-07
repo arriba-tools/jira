@@ -21,30 +21,51 @@ pub fn account_id(client: &Client, who: &str) -> Result<String> {
         return Ok(who.to_string());
     }
     let found = client.get_query("user/search", &[("query", who)])?;
-    let users: Vec<&Value> = found
-        .as_array()
-        .map(|a| a.iter().collect())
-        .unwrap_or_default();
-    match users.as_slice() {
-        [one] => one["accountId"]
-            .as_str()
-            .map(str::to_string)
-            .context("User has no account ID"),
-        [] => bail!("No user matches {who}"),
-        many => {
-            let names: Vec<String> = many
-                .iter()
-                .map(|u| {
-                    format!(
-                        "{} <{}>",
-                        u["displayName"].as_str().unwrap_or("?"),
-                        u["emailAddress"].as_str().unwrap_or("hidden")
-                    )
-                })
-                .collect();
-            bail!("Several users match {who}: {}", names.join(", "))
-        }
+    let Some(user) = pick(list(found), who)? else {
+        bail!("No user matches {who}")
+    };
+    user["accountId"]
+        .as_str()
+        .map(str::to_string)
+        .context("User has no account ID")
+}
+
+fn list(v: Value) -> Vec<Value> {
+    match v {
+        Value::Array(users) => users,
+        _ => Vec::new(),
     }
+}
+
+/// The one user of `users` that `who` names: the only one, or else the only one whose name or
+/// email is exactly `who`.
+fn pick(users: Vec<Value>, who: &str) -> Result<Option<Value>> {
+    if users.len() <= 1 {
+        return Ok(users.into_iter().next());
+    }
+    let folded = who.to_lowercase();
+    let exact: Vec<&Value> = users
+        .iter()
+        .filter(|u| {
+            ["displayName", "emailAddress"]
+                .iter()
+                .any(|k| u[k].as_str().is_some_and(|v| v.to_lowercase() == folded))
+        })
+        .collect();
+    if let [one] = exact.as_slice() {
+        return Ok(Some((*one).clone()));
+    }
+    let names: Vec<String> = users
+        .iter()
+        .map(|u| {
+            format!(
+                "{} <{}>",
+                u["displayName"].as_str().unwrap_or("?"),
+                u["emailAddress"].as_str().unwrap_or("hidden")
+            )
+        })
+        .collect();
+    bail!("Several users match {who}: {}", names.join(", "))
 }
 
 /// Account IDs look like `557058:uuid`, `712020:uuid`, or 24 hex digits.
@@ -82,8 +103,14 @@ mod tests {
             .match_query(Matcher::UrlEncoded("query".into(), "Sam".into()))
             .with_body(r#"[{"accountId": "a", "displayName": "Sam A", "emailAddress": "a@x"}, {"accountId": "b", "displayName": "Sam B"}]"#)
             .create();
+        server
+            .mock("GET", "/user/search")
+            .match_query(Matcher::UrlEncoded("query".into(), "sam a".into()))
+            .with_body(r#"[{"accountId": "a", "displayName": "Sam A"}, {"accountId": "c", "displayName": "Sam Ames"}]"#)
+            .create();
         let client = Client::for_tests(&server.url());
         assert_eq!(account_id(&client, "@me").unwrap(), "me-id");
+        assert_eq!(account_id(&client, "sam a").unwrap(), "a");
         assert_eq!(account_id(&client, "557058:abc").unwrap(), "557058:abc");
         assert_eq!(account_id(&client, "one@x.com").unwrap(), "one-id");
         assert_eq!(
