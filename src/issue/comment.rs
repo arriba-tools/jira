@@ -6,6 +6,7 @@ use super::view::comment_header;
 use crate::adf;
 use crate::api::comments;
 use crate::api::issues::parse_key;
+use crate::api::users::Scope;
 use crate::cli::{CommentAddArgs, CommentCommand, CommentDeleteArgs, CommentEditArgs, KeyArg};
 use crate::context::Ctx;
 use crate::output::print_json;
@@ -46,6 +47,8 @@ fn list(ctx: &Ctx, args: KeyArg) -> Result<()> {
 fn add(ctx: &Ctx, args: CommentAddArgs) -> Result<()> {
     let key = parse_key(&args.key)?;
     let doc = body(
+        &ctx.client,
+        &[Scope::Issue(&key)],
         args.body.as_deref(),
         args.file.as_deref(),
         args.adf,
@@ -66,6 +69,8 @@ fn add(ctx: &Ctx, args: CommentAddArgs) -> Result<()> {
 fn edit(ctx: &Ctx, args: CommentEditArgs) -> Result<()> {
     let key = parse_key(&args.key)?;
     let doc = body(
+        &ctx.client,
+        &[Scope::Issue(&key)],
         args.body.as_deref(),
         args.file.as_deref(),
         args.adf,

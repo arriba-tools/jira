@@ -3,8 +3,9 @@ use serde_json::{Map, Value, json};
 
 use super::fields::{self, AFFECTS_VERSIONS, COMPONENTS, FIX_VERSIONS, Field};
 use super::{body, load_spec, spec_description, spec_string, spec_strings};
+use crate::api::agile;
 use crate::api::issues::{self, parse_key};
-use crate::api::{agile, users};
+use crate::api::users::{self, Scope};
 use crate::cli::EditArgs;
 use crate::context::Ctx;
 use crate::output::print_json;
@@ -24,15 +25,19 @@ pub fn run(ctx: &Ctx, args: EditArgs) -> Result<()> {
     if keys.is_empty() {
         bail!("Pass an issue key, or list issues in --from-json");
     }
+    // One description goes to every issue, so it mentions only users each issue allows.
+    let scopes: Vec<Scope> = keys.iter().map(|key| Scope::Issue(key)).collect();
     let description = if args.description.is_some() || args.description_file.is_some() {
         Some(body(
+            &ctx.client,
+            &scopes,
             args.description.as_deref(),
             args.description_file.as_deref(),
             args.adf,
             "description",
         )?)
     } else {
-        spec_description(&spec, args.adf)?
+        spec_description(&ctx.client, &scopes, &spec, args.adf)?
     };
     let change = changes(&args, &spec, description, |who| {
         users::account_id(&ctx.client, who)

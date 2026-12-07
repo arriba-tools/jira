@@ -2,6 +2,8 @@
 
 use serde_json::Value;
 
+use super::mention;
+
 /// Markdown for an ADF document, or for any ADF node's content.
 pub fn adf_to_markdown(doc: &Value) -> String {
     render_blocks(children(doc))
@@ -228,43 +230,50 @@ fn text_of(nodes: &[Value]) -> String {
 }
 
 fn render_inline(nodes: &[Value]) -> String {
-    merge_text(nodes)
-        .iter()
-        .map(|node| match node["type"].as_str().unwrap_or("") {
-            "text" => styled(node),
-            "hardBreak" => "  \n".to_string(),
-            "mention" => attr(node, "text")
-                .as_str()
-                .map(str::to_string)
-                .unwrap_or_else(|| format!("@{}", attr(node, "id").as_str().unwrap_or("?"))),
-            "emoji" => attr(node, "text")
-                .as_str()
-                .or(attr(node, "shortName").as_str())
-                .unwrap_or("")
-                .to_string(),
-            "inlineCard" => format!("<{}>", attr(node, "url").as_str().unwrap_or("")),
-            "date" => attr(node, "timestamp")
-                .as_str()
-                .and_then(|t| t.parse::<i64>().ok())
-                .and_then(chrono::DateTime::from_timestamp_millis)
-                .map(|d| d.format("%Y-%m-%d").to_string())
-                .unwrap_or_default(),
-            "status" => format!("[{}]", attr(node, "text").as_str().unwrap_or("")),
-            "media" | "mediaInline" => media(node),
-            other => {
-                let inner = children(node);
-                if inner.is_empty() {
-                    format!("[{other}]")
-                } else {
-                    render_inline(inner)
-                }
+    let nodes = merge_text(nodes);
+    let mut pieces: Vec<String> = nodes.iter().map(render_inline_node).collect();
+    // A mention reads back by what surrounds it, as `@Ann` before `ette` would not.
+    for (i, node) in nodes.iter().enumerate() {
+        if node["type"] == "mention" {
+            let prev = pieces[..i].iter().rev().find_map(|p| p.chars().next_back());
+            pieces[i] = mention::to_markdown(node, prev, &pieces[i + 1..].concat());
+        }
+    }
+    pieces.concat()
+}
+
+fn render_inline_node(node: &Value) -> String {
+    match node["type"].as_str().unwrap_or("") {
+        "text" => styled(node),
+        "hardBreak" => "  \n".to_string(),
+        "mention" => mention::to_markdown(node, None, ""),
+        "emoji" => attr(node, "text")
+            .as_str()
+            .or(attr(node, "shortName").as_str())
+            .unwrap_or("")
+            .to_string(),
+        "inlineCard" => format!("<{}>", attr(node, "url").as_str().unwrap_or("")),
+        "date" => attr(node, "timestamp")
+            .as_str()
+            .and_then(|t| t.parse::<i64>().ok())
+            .and_then(chrono::DateTime::from_timestamp_millis)
+            .map(|d| d.format("%Y-%m-%d").to_string())
+            .unwrap_or_default(),
+        "status" => format!("[{}]", attr(node, "text").as_str().unwrap_or("")),
+        "media" | "mediaInline" => media(node),
+        other => {
+            let inner = children(node);
+            if inner.is_empty() {
+                format!("[{other}]")
+            } else {
+                render_inline(inner)
             }
-        })
-        .collect()
+        }
+    }
 }
 
 /// Adjacent text nodes with the same marks as one, so wrappers do not repeat.
-fn merge_text(nodes: &[Value]) -> Vec<Value> {
+pub(super) fn merge_text(nodes: &[Value]) -> Vec<Value> {
     let mut out: Vec<Value> = Vec::new();
     for node in nodes {
         if node["type"] == "text"
@@ -296,6 +305,8 @@ fn styled(node: &Value) -> String {
     if has("code") {
         let ticks = if s.contains('`') { "``" } else { "`" };
         s = format!("{ticks}{s}{ticks}");
+    } else if !has("link") {
+        s = mention::escape(&s);
     }
     if has("em") {
         s = wrap(&s, "*", "*");
@@ -336,7 +347,10 @@ mod tests {
     #[test]
     fn markdown_survives_a_round_trip() {
         let md = "# Title\n\nPlain *em* **strong** ~~gone~~ `code` [link](https://x.y) text.\n\n- a\n- b\n  - c\n\n1. one\n2. two\n\n```rust\nfn main() {}\n```\n\n> quoted\n\n> [!WARNING]\n> careful\n\n| h1 | h2 |\n| --- | --- |\n| x | y |\n\n- [ ] todo\n- [x] done\n\n---\n\n![shot](https://x.y/a.png)";
-        assert_eq!(adf_to_markdown(&markdown_to_adf(md)), md);
+        assert_eq!(
+            adf_to_markdown(&markdown_to_adf(md, |_| Ok(None)).unwrap()),
+            md
+        );
     }
 
     #[test]
@@ -406,7 +420,11 @@ mod tests {
 
     #[test]
     fn nested_blocks_indent_under_their_item() {
-        let doc = markdown_to_adf("- first\n\n  second para\n\n  ```\n  code\n  ```\n- next");
+        let doc = markdown_to_adf(
+            "- first\n\n  second para\n\n  ```\n  code\n  ```\n- next",
+            |_| Ok(None),
+        )
+        .unwrap();
         assert_eq!(
             adf_to_markdown(&doc),
             "- first\n\n  second para\n\n  ```\n  code\n  ```\n- next"

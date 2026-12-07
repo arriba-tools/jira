@@ -64,9 +64,16 @@ Jira tokenizes hyphenated IDs such as CVEs badly in the `text` field, so search 
 Bodies are Markdown. Headings, lists, task lists, tables, code blocks, links, and `> [!NOTE]`
 style alerts all convert to ADF.
 
+`@name`, `@email`, `@accountId`, and `@[Full Name]` mention a user who can see or be assigned the
+issue, and Jira notifies them. `@me` is you. Of several users a name matches, the one whose name
+or email is exactly that name wins. Without one, the command fails with their names and emails, so
+retry with the email. A name nobody matches stays plain text with a warning. Write `\@` or code for
+a literal `@`.
+
 ```bash
 jira-arriba issue comment list PROJ-123
 jira-arriba issue comment add PROJ-123 "Fixed in commit abc123, see the PR for details."
+jira-arriba issue comment add PROJ-123 "@[Jane Doe] can you confirm the fix on staging?"
 jira-arriba issue comment add PROJ-123 --file comment.md
 jira-arriba issue comment add PROJ-123 <<'MD'
 ## Root cause
@@ -169,10 +176,12 @@ need the same login as `--sprint`.
 
 ## ADF and Raw API Calls
 
-Convert Markdown to ADF, or ADF JSON from the API back to Markdown:
+Convert Markdown to ADF, or ADF JSON from the API back to Markdown. `from-md` leaves mentions as
+text unless `--project` names the project whose users they mention:
 
 ```bash
 jira-arriba adf from-md comment.md
+jira-arriba adf from-md comment.md --project PROJ
 jira-arriba adf to-md issue.json
 ```
 

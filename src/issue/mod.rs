@@ -11,6 +11,8 @@ use serde_json::{Map, Value};
 use std::path::Path;
 
 use crate::adf;
+use crate::api::Client;
+use crate::api::users::Scope;
 use crate::cli::IssueCommand;
 use crate::context::Ctx;
 use crate::output::{date, is_date};
@@ -27,17 +29,33 @@ pub fn run(ctx: &Ctx, cmd: IssueCommand) -> Result<()> {
     }
 }
 
-/// A description or comment body as ADF, from a file, the argument, or stdin.
-pub fn body(text: Option<&str>, file: Option<&Path>, force_adf: bool, what: &str) -> Result<Value> {
+/// A description or comment body as ADF, from a file, the argument, or stdin, with mentions of
+/// users who can see or be assigned the issues of every scope.
+pub fn body(
+    client: &Client,
+    scopes: &[Scope],
+    text: Option<&str>,
+    file: Option<&Path>,
+    force_adf: bool,
+    what: &str,
+) -> Result<Value> {
     let raw = prompt::read_body_or_file(text, file, what)?;
-    adf::body(&raw, force_adf)
+    adf::body(&raw, force_adf, |name| adf::person(client, scopes, name))
 }
 
-/// A description from a `--from-json` spec: Markdown text or an ADF document.
-pub fn spec_description(spec: &Map<String, Value>, force_adf: bool) -> Result<Option<Value>> {
+/// A description from a `--from-json` spec: Markdown text, with mentions as [`body`] has them,
+/// or an ADF document.
+pub fn spec_description(
+    client: &Client,
+    scopes: &[Scope],
+    spec: &Map<String, Value>,
+    force_adf: bool,
+) -> Result<Option<Value>> {
     match spec.get("description") {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::String(text)) => adf::body(text, force_adf).map(Some),
+        Some(Value::String(text)) => {
+            adf::body(text, force_adf, |name| adf::person(client, scopes, name)).map(Some)
+        }
         Some(v) if adf::is_doc(v) => Ok(Some(v.clone())),
         Some(_) => bail!("description in --from-json must be Markdown text or an ADF document"),
     }
@@ -155,12 +173,19 @@ mod tests {
         assert_eq!(spec_string(&spec, "summary").as_deref(), Some("s"));
         assert_eq!(spec_string(&spec, "missing"), None);
         assert_eq!(spec_strings(&spec, "labels"), ["a", "b"]);
-        let desc = spec_description(&spec, false).unwrap().unwrap();
+        let client = Client::for_tests("http://127.0.0.1:9");
+        let desc = spec_description(&client, &[], &spec, false)
+            .unwrap()
+            .unwrap();
         assert_eq!(desc["content"][0]["type"], "heading");
-        assert!(spec_description(&spec, true).is_err());
+        assert!(spec_description(&client, &[], &spec, true).is_err());
         let bad: Map<String, Value> = serde_json::from_value(json!({"description": 5})).unwrap();
-        assert!(spec_description(&bad, false).is_err());
-        assert!(spec_description(&Map::new(), false).unwrap().is_none());
+        assert!(spec_description(&client, &[], &bad, false).is_err());
+        assert!(
+            spec_description(&client, &[], &Map::new(), false)
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
