@@ -48,6 +48,16 @@ pub enum Command {
     /// Watch your issues and show a desktop notification for each change
     #[command(subcommand)]
     Notify(NotifyCommand),
+    /// Replace jira-arriba with its latest release, then restart the notify watch and export the
+    /// installed skills again
+    Upgrade(UpgradeArgs),
+}
+
+#[derive(Args)]
+pub struct UpgradeArgs {
+    /// Only report whether a newer release is out
+    #[arg(long)]
+    pub check: bool,
 }
 
 #[derive(Subcommand)]

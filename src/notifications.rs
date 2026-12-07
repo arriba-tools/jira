@@ -2,6 +2,8 @@
 
 mod startup;
 
+pub use startup::restart as restart_watch;
+
 use anyhow::{Context, Result, bail};
 use chrono::{DateTime, Duration as Span, Utc};
 use serde::Serialize;

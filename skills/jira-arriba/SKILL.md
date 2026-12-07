@@ -204,6 +204,12 @@ status change, comment, or mention. It runs until stopped, so it is not a way to
 `--install` keeps it running from login, `--uninstall` stops it, and `--once --since 2h` replays
 recent activity and exits.
 
+## Upgrade
+
+`jira-arriba upgrade --check` reports whether a newer release is out. `jira-arriba upgrade` installs
+it in place, restarts the notify watch, and exports the installed skills again. Run it only when the
+user asks.
+
 ## Skills
 
 This guide is the skill `jira-arriba`. Longer procedures are skills of their own, so read one only
