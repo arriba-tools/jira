@@ -12,6 +12,7 @@ mod output;
 mod project;
 mod prompt;
 mod skill;
+mod upgrade;
 
 use anyhow::Result;
 use clap::error::ErrorKind;
@@ -79,6 +80,7 @@ fn main() -> Result<()> {
         Command::Project(cmd) => project::run(&ctx()?, cmd),
         Command::Adf(cmd) => adf::run(cmd, ctx),
         Command::Notify(cmd) => notifications::run(ctx, cmd),
+        Command::Upgrade(args) => upgrade::run(&args, cli.json),
     }
 }
 

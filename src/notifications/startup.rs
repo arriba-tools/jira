@@ -83,6 +83,33 @@ pub fn uninstall() -> Result<bool> {
     Ok(true)
 }
 
+/// Restart the watch that starts at login, so it runs the executable now at its path. False when
+/// none is registered.
+pub fn restart() -> Result<bool> {
+    let home = home()?;
+    match std::env::consts::OS {
+        "macos" => {
+            let plist = launch_agent(&home);
+            if !plist.exists() {
+                return Ok(false);
+            }
+            // launchd holds the launch constraint of the binary it bootstrapped, so a replaced
+            // binary needs a fresh bootstrap; a kickstart fails it.
+            let domain = gui_domain()?;
+            let _ = launchctl(&["bootout", &format!("{domain}/{LABEL}")]);
+            bootstrap(&domain, &plist)?;
+        }
+        "linux" => {
+            if !systemd_unit(&home).exists() {
+                return Ok(false);
+            }
+            systemctl(&["try-restart", UNIT])?;
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
 /// The command line the service runs: this executable and the watch options given now. The
 /// one-off options, --since and --once, stay behind.
 fn watch_argv(exe: &Path, args: &NotifyWatchArgs, site: Option<&str>, json: bool) -> Vec<String> {

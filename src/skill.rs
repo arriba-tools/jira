@@ -4,6 +4,7 @@ use anyhow::{Context, Result, bail};
 use ring::digest::{SHA256, digest};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
+use std::path::{Component, Path};
 
 /// The Skillflag version these flags follow.
 const SKILLFLAG_VERSION: &str = "0.1";
@@ -135,6 +136,66 @@ fn header(name: &str, mode: u32, size: usize, kind: u8) -> [u8; BLOCK] {
     block
 }
 
+/// A header field's text, which ends at its first NUL.
+fn text(field: &[u8]) -> Result<&str> {
+    let end = field
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(field.len());
+    std::str::from_utf8(&field[..end]).context("The export holds a name that is not UTF-8")
+}
+
+/// A numeric header field, which is octal digits ended by a space or a NUL.
+fn octal(field: &[u8]) -> Result<usize> {
+    let digits = text(field)?.trim_end_matches(' ');
+    usize::from_str_radix(digits, 8)
+        .with_context(|| format!("The export holds a bad size: {digits}"))
+}
+
+/// Unpack an export's tar stream into `dir`, making the skill's directory there or writing over
+/// it. Paths that would leave `dir` are refused.
+pub fn unpack(tar: &[u8], dir: &Path) -> Result<()> {
+    let mut at = 0;
+    while let Some(block) = tar.get(at..at + BLOCK) {
+        // An empty block ends the stream.
+        if block.iter().all(|&byte| byte == 0) {
+            return Ok(());
+        }
+        let (prefix, name) = (text(&block[345..500])?, text(&block[..100])?);
+        let name = match prefix {
+            "" => name.to_string(),
+            _ => format!("{prefix}/{name}"),
+        };
+        if !Path::new(&name)
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)))
+        {
+            bail!("The export holds a path outside its directory: {name}");
+        }
+        let size = octal(&block[124..136])?;
+        let data = tar
+            .get(at + BLOCK..at + BLOCK + size)
+            .context("The export ends inside a file")?;
+        let target = dir.join(&name);
+        match block[156] {
+            b'5' => std::fs::create_dir_all(&target),
+            b'0' | 0 => {
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                std::fs::write(&target, data)
+            }
+            kind => bail!(
+                "The export holds {name} as an entry of type {}",
+                kind as char
+            ),
+        }
+        .with_context(|| format!("Failed to write {}", target.display()))?;
+        at += BLOCK + size.next_multiple_of(BLOCK);
+    }
+    bail!("The export ends before its closing blocks")
+}
+
 fn find(id: &str) -> Result<&'static Skill> {
     SKILLS.iter().find(|skill| skill.id == id).with_context(|| {
         format!("No skill named {id}. Run `jira-arriba --skill list` for the IDs.")
@@ -204,10 +265,8 @@ mod tests {
         render(&request, json)
     }
 
-    /// A numeric header field, which is octal digits ended by a space.
     fn octal(field: &[u8]) -> usize {
-        let digits = std::str::from_utf8(field).unwrap();
-        usize::from_str_radix(digits.trim_end_matches(['\0', ' ']), 8).unwrap()
+        super::octal(field).unwrap()
     }
 
     #[test]
@@ -329,6 +388,32 @@ mod tests {
             assert_eq!(&rest[..size], skill.text.as_bytes());
             assert!(rest[size..].iter().all(|&byte| byte == 0));
         }
+    }
+
+    #[test]
+    fn an_export_unpacks_over_the_installed_skill() {
+        let dir = tempfile::tempdir().unwrap();
+        for skill in SKILLS {
+            let file = dir.path().join(skill.id).join("SKILL.md");
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, "stale").unwrap();
+            unpack(&ask(&["export", skill.id], false).unwrap(), dir.path()).unwrap();
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), skill.text);
+        }
+    }
+
+    #[test]
+    fn unpacking_refuses_a_path_outside_the_directory_or_a_cut_stream() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["../escape", "/escape", "skill/../../escape"] {
+            let mut tar = header(name, 0o644, 0, b'0').to_vec();
+            tar.extend([0; 2 * BLOCK]);
+            let err = unpack(&tar, dir.path()).unwrap_err().to_string();
+            assert!(err.contains("outside its directory"), "{name}: {err}");
+        }
+        let export = ask(&["export", SKILLS[0].id], false).unwrap();
+        let cut = unpack(&export[..export.len() - 2 * BLOCK], dir.path()).unwrap_err();
+        assert!(cut.to_string().contains("closing blocks"), "{cut}");
     }
 
     #[test]

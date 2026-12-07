@@ -20,6 +20,11 @@ it on your `PATH`, or build it from source:
 cargo install --git https://github.com/arriba-tools/jira
 ```
 
+`jira-arriba upgrade` replaces the binary with the latest release, once it matches the digest GitHub
+publishes for it and runs. It then restarts the notify watch that starts at login and exports the
+installed skills again. `--check` only reports whether a newer release is out. Set `GH_TOKEN` to lift
+GitHub's rate limit for anonymous calls.
+
 ## Use with Claude
 
 `jira-arriba --skill` prints a guide written for coding agents: the commands, how bodies are
@@ -48,7 +53,8 @@ mkdir -p ~/.claude/skills
 jira-arriba --skill export fix-bug | tar -x -C ~/.claude/skills
 ```
 
-An installed copy does not follow the binary, so export it again after an upgrade.
+An installed copy does not follow the binary. `jira-arriba upgrade` exports the skills under
+`~/.claude/skills` again, and after any other upgrade, export them again yourself.
 
 Add this line to `~/.claude/CLAUDE.md` so Claude Code reaches for `jira-arriba` when a task
 touches Jira:
