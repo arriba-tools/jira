@@ -77,7 +77,7 @@ fn main() -> Result<()> {
         Command::Issue(cmd) => issue::run(&ctx()?, cmd),
         Command::Attachment(cmd) => attachment::run(&ctx()?, cmd),
         Command::Project(cmd) => project::run(&ctx()?, cmd),
-        Command::Adf(cmd) => adf::run(cmd),
+        Command::Adf(cmd) => adf::run(cmd, ctx),
         Command::Notify(cmd) => notifications::run(ctx, cmd),
     }
 }

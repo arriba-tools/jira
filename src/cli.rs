@@ -525,7 +525,7 @@ pub struct ProjectListArgs {
 pub enum AdfCommand {
     /// Print Markdown as an ADF document
     #[command(name = "from-md", alias = "from-markdown")]
-    FromMd(FileArg),
+    FromMd(FromMdArgs),
     /// Print an ADF document, or an issue or comment JSON holding one, as Markdown
     #[command(name = "to-md", alias = "to-markdown")]
     ToMd(FileArg),
@@ -535,6 +535,17 @@ pub enum AdfCommand {
 pub struct FileArg {
     /// File to read (default: stdin)
     pub file: Option<PathBuf>,
+}
+
+#[derive(Args)]
+pub struct FromMdArgs {
+    #[command(flatten)]
+    pub input: FileArg,
+
+    /// Turn @mentions into mentions of users who can see or be assigned issues in this project
+    /// (default: leave them as text)
+    #[arg(long, value_name = "KEY")]
+    pub project: Option<String>,
 }
 
 #[cfg(test)]

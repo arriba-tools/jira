@@ -143,7 +143,7 @@ in the temp directory unless `-o` names one.
 | `project components <KEY>` | List a project's components with their leads |
 | `project versions <KEY>` | List a project's versions with their status and release date |
 | `project sprints <KEY>` | List the active and future sprints of a project's boards, `--state closed` for past ones |
-| `adf from-md [FILE]` | Print Markdown as an ADF document |
+| `adf from-md [FILE] [--project KEY]` | Print Markdown as an ADF document, mentioning the project's users |
 | `adf to-md [FILE]` | Print an ADF document, or an issue or comment holding one, as Markdown |
 
 `project components`, `project versions`, and `project sprints` print the names that `issue edit`
@@ -210,9 +210,18 @@ insist on ADF.
 | `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]` | `panel` |
 | Tables | `table` |
 | Images by URL | `mediaSingle` with external media |
+| `@name`, `@email`, `@accountId`, `@[Full Name]` | `mention` |
 
-Reading back, mentions, dates, statuses, emoji, and attached media render as text, and the
-conversion round-trips for everything in the table.
+A mention names a user by display name, email, or account ID, and `@me` is you. Bracket a name
+with spaces, as in `@[Jane Doe]`. Only users who can see or be assigned the issue count, or any
+issue in the project for `issue create`, and an edit of several issues mentions only users all of
+them allow. When several users match, the one whose name or email is exactly the one given wins,
+and otherwise the command fails and lists them. A name nobody matches stays plain text, with a
+warning. Write `\@` or code for a literal `@`. `adf from-md` leaves mentions as text unless
+`--project` names the project whose users they mention.
+
+Reading back, dates, statuses, emoji, and attached media render as text, and the conversion
+round-trips for everything in the table.
 
 ## Examples
 

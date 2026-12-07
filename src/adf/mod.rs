@@ -2,15 +2,20 @@
 //! Markdown.
 
 mod from_markdown;
+mod mention;
 mod to_markdown;
 
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
 pub use from_markdown::markdown_to_adf;
+pub use mention::Person;
 pub use to_markdown::adf_to_markdown;
 
+use crate::api::Client;
+use crate::api::users::{self, Scope};
 use crate::cli::{AdfCommand, FileArg};
+use crate::context::Ctx;
 use crate::output::print_json;
 
 /// Whether a value is an ADF document.
@@ -32,9 +37,13 @@ pub fn find_doc(v: &Value) -> Option<Value> {
     .cloned()
 }
 
-/// The ADF for a body: the document `text` already is, or its Markdown converted. `force`
-/// rejects anything that is not already ADF.
-pub fn body(text: &str, force: bool) -> Result<Value> {
+/// The ADF for a body: the document `text` already is, or its Markdown converted with `find`
+/// naming who each `@mention` refers to. `force` rejects anything that is not already ADF.
+pub fn body(
+    text: &str,
+    force: bool,
+    find: impl FnMut(&str) -> Result<Option<Person>>,
+) -> Result<Value> {
     let trimmed = text.trim();
     if trimmed.starts_with('{')
         && let Ok(v) = serde_json::from_str::<Value>(trimmed)
@@ -45,7 +54,29 @@ pub fn body(text: &str, force: bool) -> Result<Value> {
     if force {
         bail!("The body is not an ADF document");
     }
-    Ok(markdown_to_adf(text))
+    markdown_to_adf(text, find)
+}
+
+/// The user a Markdown `@name` mentions, `@me` included, among those who can see or be assigned
+/// the issues of every scope. Nobody matching is a warning, since an `@` in prose need not mention
+/// anyone.
+pub fn person(client: &Client, scopes: &[Scope], name: &str) -> Result<Option<Person>> {
+    let who = if name == "me" { "@me" } else { name };
+    let Some(user) = users::find_in(client, who, scopes)? else {
+        let scopes: Vec<String> = scopes.iter().map(Scope::to_string).collect();
+        eprintln!(
+            "warning: nobody who can see or be assigned {} matches @{name}, so it stays plain text",
+            scopes.join(" and ")
+        );
+        return Ok(None);
+    };
+    Ok(Some(Person {
+        id: user["accountId"]
+            .as_str()
+            .context("User has no account ID")?
+            .to_string(),
+        name: user["displayName"].as_str().unwrap_or("").to_string(),
+    }))
 }
 
 /// A field that may hold ADF, plain text, or nothing, as Markdown.
@@ -57,9 +88,23 @@ pub fn field_markdown(v: &Value) -> String {
     }
 }
 
-pub fn run(cmd: AdfCommand) -> Result<()> {
+/// Run an `adf` command. `login` is called only to look up mentions for `from-md --project`.
+pub fn run(cmd: AdfCommand, login: impl FnOnce() -> Result<Ctx>) -> Result<()> {
     match cmd {
-        AdfCommand::FromMd(arg) => print_json(&markdown_to_adf(&read(arg)?)),
+        AdfCommand::FromMd(args) => {
+            let markdown = read(args.input)?;
+            let doc = match args.project {
+                Some(key) => {
+                    let key = key.trim().to_uppercase();
+                    let client = login()?.client;
+                    markdown_to_adf(&markdown, |name| {
+                        person(&client, &[Scope::Project(&key)], name)
+                    })?
+                }
+                None => markdown_to_adf(&markdown, |_| Ok(None))?,
+            };
+            print_json(&doc)
+        }
         AdfCommand::ToMd(arg) => {
             let v: Value = serde_json::from_str(&read(arg)?).context("The input is not JSON")?;
             let doc = find_doc(&v).context("The JSON holds no ADF document")?;
@@ -89,13 +134,67 @@ mod tests {
 
     #[test]
     fn bodies_pass_adf_through_and_convert_markdown() {
+        let nobody = |_: &str| Ok(None);
         let doc = json!({"type": "doc", "version": 1, "content": []});
-        assert_eq!(body(&doc.to_string(), false).unwrap(), doc);
-        assert_eq!(body(&json!({"body": doc}).to_string(), true).unwrap(), doc);
-        let md = body("hi", false).unwrap();
+        assert_eq!(body(&doc.to_string(), false, nobody).unwrap(), doc);
+        assert_eq!(
+            body(&json!({"body": doc}).to_string(), true, nobody).unwrap(),
+            doc
+        );
+        let md = body("hi", false, nobody).unwrap();
         assert_eq!(md["content"][0]["content"][0]["text"], "hi");
-        assert!(body("hi", true).is_err());
-        assert!(body("{not json", true).is_err());
+        assert!(body("hi", true, nobody).is_err());
+        assert!(body("{not json", true, nobody).is_err());
+    }
+
+    #[test]
+    fn mentions_find_people_and_me_on_the_issue() {
+        use mockito::{Matcher, Server};
+        let mut server = Server::new();
+        server
+            .mock("GET", "/myself")
+            .with_body(r#"{"accountId": "me-id"}"#)
+            .create();
+        let found = [
+            (
+                "accountId",
+                "me-id",
+                r#"[{"accountId": "me-id", "displayName": "Me Myself"}]"#,
+            ),
+            (
+                "query",
+                "ann",
+                r#"[{"accountId": "a1", "displayName": "Ann"}]"#,
+            ),
+            ("query", "nobody", "[]"),
+        ];
+        for path in ["/user/viewissue/search", "/user/assignable/search"] {
+            for (param, value, users) in found {
+                server
+                    .mock("GET", path)
+                    .match_query(Matcher::AllOf(vec![
+                        Matcher::UrlEncoded("issueKey".into(), "A-1".into()),
+                        Matcher::UrlEncoded(param.into(), value.into()),
+                    ]))
+                    .with_body(users)
+                    .create();
+            }
+        }
+        let client = Client::for_tests(&server.url());
+        let scopes = [Scope::Issue("A-1")];
+        let doc = body("@me @ann @nobody", false, |name| {
+            person(&client, &scopes, name)
+        })
+        .unwrap();
+        assert_eq!(
+            doc["content"][0]["content"],
+            json!([
+                { "type": "mention", "attrs": { "id": "me-id", "text": "@Me Myself" } },
+                { "type": "text", "text": " " },
+                { "type": "mention", "attrs": { "id": "a1", "text": "@Ann" } },
+                { "type": "text", "text": " @nobody" },
+            ])
+        );
     }
 
     #[test]

@@ -1,19 +1,36 @@
 //! Markdown to ADF, built from pulldown-cmark's events with a stack of open nodes.
 
+use anyhow::Result;
 use pulldown_cmark::{BlockQuoteKind, CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use serde_json::{Map, Value, json};
 
+use super::mention::{self, ESCAPED_AT, Person};
+
 /// An ADF document for `markdown`, with GitHub tables, task lists, strikethrough, and alerts.
-pub fn markdown_to_adf(markdown: &str) -> Value {
+/// `find` names the person each `@mention` refers to, and mentions of nobody stay text.
+pub fn markdown_to_adf(
+    markdown: &str,
+    mut find: impl FnMut(&str) -> Result<Option<Person>>,
+) -> Result<Value> {
     let options = Options::ENABLE_TABLES
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TASKLISTS
         | Options::ENABLE_GFM;
     let mut builder = Builder::new();
-    for event in Parser::new_ext(markdown, options) {
-        builder.event(event);
+    for (event, range) in Parser::new_ext(markdown, options).into_offset_iter() {
+        // The parser drops the backslash of `\@` and starts a text run at the `@`.
+        let escaped_at = matches!(&event, Event::Text(t) if t.starts_with('@'))
+            && escaped(&markdown[..range.start]);
+        builder.event(event, escaped_at);
     }
-    builder.finish()
+    let mut doc = builder.finish();
+    mention::resolve(&mut doc, &mut find)?;
+    Ok(doc)
+}
+
+/// Whether what follows `before` is escaped, by an odd run of backslashes ending it.
+fn escaped(before: &str) -> bool {
+    before.bytes().rev().take_while(|&b| b == b'\\').count() % 2 == 1
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -196,7 +213,8 @@ impl Builder {
         marks
     }
 
-    fn event(&mut self, event: Event) {
+    /// Add a parsed event. `escaped_at` marks text that starts with an escaped `@`.
+    fn event(&mut self, event: Event, escaped_at: bool) {
         if self.skip > 0 {
             if let Event::End(TagEnd::MetadataBlock(_)) = event {
                 self.skip -= 1;
@@ -208,7 +226,12 @@ impl Builder {
             Event::End(tag) => self.end(tag),
             Event::Text(t) => {
                 let marks = self.marks.clone();
-                self.push_text(&t, marks);
+                if escaped_at && !matches!(self.top().kind, Kind::CodeBlock | Kind::Image) {
+                    // Merged text runs lose where escapes were, so the `@` keeps a stand-in.
+                    self.push_text(&t.replacen('@', &ESCAPED_AT.to_string(), 1), marks);
+                } else {
+                    self.push_text(&t, marks);
+                }
             }
             Event::Code(c) => {
                 let marks = self.code_marks();
@@ -415,7 +438,7 @@ impl Builder {
             Kind::Heading => json!({
                 "type": "heading",
                 "attrs": attrs,
-                "content": resolve_images(content),
+                "content": inline(content),
             }),
             Kind::CodeBlock => {
                 if let Some(last) = content.last_mut()
@@ -501,7 +524,12 @@ fn paragraph(content: Vec<Value>) -> Value {
             }],
         });
     }
-    json!({ "type": "paragraph", "content": resolve_images(content) })
+    json!({ "type": "paragraph", "content": inline(content) })
+}
+
+/// Inline nodes as ADF takes them, with mentions split out for [`mention::resolve`].
+fn inline(content: Vec<Value>) -> Vec<Value> {
+    mention::split(resolve_images(content))
 }
 
 /// Images among inline nodes become links, since ADF has no inline image for a URL.
@@ -568,7 +596,10 @@ mod tests {
     use super::*;
 
     fn doc(md: &str) -> Vec<Value> {
-        markdown_to_adf(md)["content"].as_array().unwrap().clone()
+        markdown_to_adf(md, |_| Ok(None)).unwrap()["content"]
+            .as_array()
+            .unwrap()
+            .clone()
     }
 
     fn text(t: &str) -> Value {
@@ -578,7 +609,7 @@ mod tests {
     #[test]
     fn empty_input_is_an_empty_document() {
         assert_eq!(
-            markdown_to_adf(""),
+            markdown_to_adf("", |_| Ok(None)).unwrap(),
             json!({ "type": "doc", "version": 1, "content": [] })
         );
     }
