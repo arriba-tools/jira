@@ -147,15 +147,15 @@ in the temp directory unless `-o` names one.
 |---------|-------------|
 | `project list` | List projects, `--query` to filter by key or name |
 | `project components <KEY>` | List a project's components with their leads |
-| `project versions <KEY>` | List a project's versions with their status and release date |
+| `project version list <KEY>` | List a project's versions with their status and release date |
 | `project sprints <KEY>` | List the active and future sprints of a project's boards, `--state closed` for past ones |
 | `adf from-md [FILE] [--project KEY]` | Print Markdown as an ADF document, mentioning the project's users |
 | `adf to-md [FILE]` | Print an ADF document, or an issue or comment holding one, as Markdown |
 
-`project components`, `project versions`, and `project sprints` print the names that `issue edit`
-and `issue transition` take for components, fix and affects versions, and the sprint. Archived
-versions and closed sprints are listed when asked, though issues cannot take them. Sprints come from
-the same Jira Software API as `--sprint`, with the same login caveat.
+`project components`, `project version list`, and `project sprints` print the names that
+`issue edit` and `issue transition` take for components, fix and affects versions, and the sprint.
+Archived versions and closed sprints are listed when asked, though issues cannot take them. Sprints
+come from the same Jira Software API as `--sprint`, with the same login caveat.
 
 ### Notifications
 
