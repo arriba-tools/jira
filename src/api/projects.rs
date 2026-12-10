@@ -1,5 +1,5 @@
-use anyhow::Result;
-use serde_json::Value;
+use anyhow::{Context, Result};
+use serde_json::{Value, json};
 
 use super::Client;
 
@@ -44,6 +44,25 @@ pub fn components(client: &Client, key: &str) -> Result<Vec<Value>> {
 pub fn versions(client: &Client, key: &str) -> Result<Vec<Value>> {
     let list = client.get(&format!("project/{key}/versions"))?;
     Ok(list.as_array().cloned().unwrap_or_default())
+}
+
+/// The numeric ID of project `key`, which the version endpoints take in place of the key.
+pub fn id(client: &Client, key: &str) -> Result<u64> {
+    let project = client.get(&format!("project/{key}"))?;
+    project["id"]
+        .as_str()
+        .and_then(|id| id.parse().ok())
+        .with_context(|| format!("Jira returned project {key} without an ID"))
+}
+
+/// Create a version from `fields`, which hold at least its `name` and `projectId`.
+pub fn create_version(client: &Client, fields: &Value) -> Result<Value> {
+    client.post("version", fields)
+}
+
+/// Mark version `id` released, as Jira only takes on an update.
+pub fn release_version(client: &Client, id: &str) -> Result<Value> {
+    client.put(&format!("version/{id}"), &json!({ "released": true }))
 }
 
 #[cfg(test)]

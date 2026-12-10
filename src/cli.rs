@@ -1,3 +1,4 @@
+use chrono::NaiveDate;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
@@ -484,7 +485,7 @@ pub enum ProjectCommand {
     List(ProjectListArgs),
     /// List a project's components, by the names issue edit and transition take
     Components(ProjectArg),
-    /// List a project's versions
+    /// List and create a project's versions
     #[command(subcommand)]
     Version(VersionCommand),
     /// Same as version list, kept for scripts that call it
@@ -506,6 +507,42 @@ pub enum VersionCommand {
     /// List a project's versions with their status and release date, by the names issue edit and
     /// transition take
     List(ProjectArg),
+    /// Create a version in a project, which issue edit and transition then take by name
+    Create(VersionCreateArgs),
+}
+
+#[derive(Args)]
+pub struct VersionCreateArgs {
+    /// Project key, such as PROJ
+    pub project: String,
+
+    /// Version name, such as 1.2.0
+    pub name: String,
+
+    /// Description
+    #[arg(short, long)]
+    pub description: Option<String>,
+
+    /// Day work on the version starts, as YYYY-MM-DD
+    #[arg(long, value_name = "DATE", value_parser = date)]
+    pub start_date: Option<NaiveDate>,
+
+    /// Day the version is due out, as YYYY-MM-DD
+    #[arg(long, value_name = "DATE", value_parser = date)]
+    pub release_date: Option<NaiveDate>,
+
+    /// Mark the version released once it is created
+    #[arg(long)]
+    pub released: bool,
+}
+
+/// A day written as YYYY-MM-DD, the form Jira takes for version dates.
+fn date(text: &str) -> Result<NaiveDate, String> {
+    NaiveDate::parse_from_str(text, "%Y-%m-%d")
+        .ok()
+        // The parser also takes unpadded months and days, and signed years past four digits.
+        .filter(|d| text.len() == 10 && d.format("%Y-%m-%d").to_string() == text)
+        .ok_or_else(|| "expected a date as YYYY-MM-DD".to_string())
 }
 
 /// The state of a sprint.
@@ -585,5 +622,20 @@ mod tests {
             cli.command,
             Command::Project(ProjectCommand::Versions(_))
         ));
+    }
+
+    #[test]
+    fn dates_are_whole_days_as_yyyy_mm_dd() {
+        assert_eq!(date("2026-12-15").unwrap().to_string(), "2026-12-15");
+        for bad in [
+            "2026-1-5",
+            "+10000-01-01",
+            "12/15/2026",
+            "2026-02-30",
+            "2026-12-15T10:00:00",
+            "",
+        ] {
+            assert!(date(bad).is_err(), "{bad}");
+        }
     }
 }
