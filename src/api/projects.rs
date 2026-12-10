@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::Client;
 
@@ -60,9 +60,10 @@ pub fn create_version(client: &Client, fields: &Value) -> Result<Value> {
     client.post("version", fields)
 }
 
-/// Mark version `id` released, as Jira only takes on an update.
-pub fn release_version(client: &Client, id: &str) -> Result<Value> {
-    client.put(&format!("version/{id}"), &json!({ "released": true }))
+/// Update version `id` with `fields`. Releasing a version takes an update, as Jira documents
+/// `released` as not applicable on create.
+pub fn update_version(client: &Client, id: &str, fields: &Value) -> Result<Value> {
+    client.put(&format!("version/{id}"), fields)
 }
 
 #[cfg(test)]
