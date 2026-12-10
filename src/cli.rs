@@ -39,7 +39,7 @@ pub enum Command {
     /// List, download, upload, and delete attachments
     #[command(subcommand)]
     Attachment(AttachmentCommand),
-    /// List projects, and a project's components, versions, and sprints
+    /// List projects, a project's components and sprints, and its versions
     #[command(subcommand)]
     Project(ProjectCommand),
     /// Convert between Markdown and Atlassian Document Format
@@ -484,8 +484,11 @@ pub enum ProjectCommand {
     List(ProjectListArgs),
     /// List a project's components, by the names issue edit and transition take
     Components(ProjectArg),
-    /// List a project's versions with their status and release date, by the names issue edit and
-    /// transition take
+    /// List a project's versions
+    #[command(subcommand)]
+    Version(VersionCommand),
+    /// Same as version list, kept for scripts that call it
+    #[command(hide = true)]
     Versions(ProjectArg),
     /// List the sprints of a project's boards, the active and future ones issue edit and
     /// transition take by default
@@ -496,6 +499,13 @@ pub enum ProjectCommand {
 pub struct ProjectArg {
     /// Project key, such as PROJ
     pub project: String,
+}
+
+#[derive(Subcommand)]
+pub enum VersionCommand {
+    /// List a project's versions with their status and release date, by the names issue edit and
+    /// transition take
+    List(ProjectArg),
 }
 
 /// The state of a sprint.
@@ -566,5 +576,14 @@ mod tests {
     fn cli_is_well_formed() {
         use clap::CommandFactory;
         Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn project_versions_still_lists_versions() {
+        let cli = Cli::try_parse_from(["jira-arriba", "project", "versions", "PROJ"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Project(ProjectCommand::Versions(_))
+        ));
     }
 }

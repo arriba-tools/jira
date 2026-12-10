@@ -132,7 +132,8 @@ jira-arriba issue edit PROJ-123 --sprint none      # back to the backlog
 
 Labels, fix and affects versions, and components are added and removed, so values not named stay.
 Versions and components go by name, matched ignoring case. A name the project lacks fails with the
-names it has, and nothing changes. `project versions PROJ` and `project components PROJ` list them.
+names it has, and nothing changes. `project version list PROJ` and `project components PROJ` list
+them.
 
 `--sprint` takes the name of an active or future sprint on the project's boards, which
 `project sprints PROJ` lists. Sprints are found through the Jira Software API, which acli's OAuth
@@ -164,15 +165,15 @@ with its `id`, `name`, `path`, `size`, and `extracted_to`, the folder its zip wa
 jira-arriba project list
 jira-arriba project list --query platform
 jira-arriba project components PROJ
-jira-arriba project versions PROJ
+jira-arriba project version list PROJ
 jira-arriba project sprints PROJ
 jira-arriba project sprints PROJ --state closed
 ```
 
-`project components`, `project versions`, and `project sprints` print the names `issue edit` and
-`issue transition` take. Versions show as released, unreleased, or archived, and issues cannot take
-archived ones. Sprints are the active and future ones by default, the ones `--sprint` takes, and
-need the same login as `--sprint`.
+`project components`, `project version list`, and `project sprints` print the names `issue edit`
+and `issue transition` take. Versions show as released, unreleased, or archived, and issues cannot
+take archived ones. Sprints are the active and future ones by default, the ones `--sprint` takes,
+and need the same login as `--sprint`.
 
 ## ADF and Raw API Calls
 
