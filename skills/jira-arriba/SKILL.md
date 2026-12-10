@@ -1,6 +1,6 @@
 ---
 name: jira-arriba
-description: Read, search, create, edit, transition, and comment on Jira issues, download or upload their attachments, and create project versions, with the jira-arriba CLI, writing rich text in Markdown. Use for any Jira issue, comment, attachment, or version task.
+description: Read, search, create, edit, transition, and comment on Jira issues, download or upload their attachments, and create and release project versions, with the jira-arriba CLI, writing rich text in Markdown. Use for any Jira issue, comment, attachment, or version task.
 ---
 
 # jira-arriba
@@ -169,6 +169,8 @@ jira-arriba project version list PROJ
 jira-arriba project version create PROJ 1.2.0
 jira-arriba project version create PROJ 1.2.0 --description "Spring release" \
   --start-date 2026-12-01 --release-date 2026-12-15
+jira-arriba project version release PROJ 1.2.0
+jira-arriba project version release PROJ 1.2.0 --date 2026-12-15
 jira-arriba project sprints PROJ
 jira-arriba project sprints PROJ --state closed
 ```
@@ -183,6 +185,11 @@ take. Dates are `YYYY-MM-DD`, and `--released` releases it right away. A name th
 has, in any case, fails with that name and creates nothing, so check `project version list PROJ`
 first when unsure. Creating a version takes the Administer Projects permission. With `--json` it
 prints the version as Jira returns it, with its `id`.
+
+`project version release` marks a version released on `--date`, or else on the release date it was
+given, or else today, and `--released` dates a new version the same way. A name the project lacks
+fails with its unreleased versions, and a version already released fails, both before anything
+changes. It takes the same permission as creating one.
 
 ## ADF and Raw API Calls
 

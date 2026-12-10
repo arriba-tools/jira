@@ -485,7 +485,7 @@ pub enum ProjectCommand {
     List(ProjectListArgs),
     /// List a project's components, by the names issue edit and transition take
     Components(ProjectArg),
-    /// List and create a project's versions
+    /// List, create, and release a project's versions
     #[command(subcommand)]
     Version(VersionCommand),
     /// Same as version list, kept for scripts that call it
@@ -509,6 +509,8 @@ pub enum VersionCommand {
     List(ProjectArg),
     /// Create a version in a project, which issue edit and transition then take by name
     Create(VersionCreateArgs),
+    /// Mark a version released, dated today unless it has a release date or --date gives one
+    Release(VersionReleaseArgs),
 }
 
 #[derive(Args)]
@@ -534,6 +536,19 @@ pub struct VersionCreateArgs {
     /// Mark the version released once it is created
     #[arg(long)]
     pub released: bool,
+}
+
+#[derive(Args)]
+pub struct VersionReleaseArgs {
+    /// Project key, such as PROJ
+    pub project: String,
+
+    /// Version name, such as 1.2.0
+    pub name: String,
+
+    /// Day the version came out, as YYYY-MM-DD (default: its release date, or today)
+    #[arg(long, value_name = "DATE", value_parser = date)]
+    pub date: Option<NaiveDate>,
 }
 
 /// A day written as YYYY-MM-DD, the form Jira takes for version dates.
