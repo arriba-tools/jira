@@ -5,11 +5,25 @@
 [![codecov](https://codecov.io/gh/arriba-tools/jira/graph/badge.svg)](https://codecov.io/gh/arriba-tools/jira)
 
 A Jira CLI for the chores [acli](https://developer.atlassian.com/cloud/acli/) doesn't cover:
-downloading attachments, writing comments and descriptions in Markdown, reading them back as
-Markdown, and JQL searches that page. It reuses acli's login, so there is nothing new to set up.
+attachments, comments and descriptions in Markdown, and JQL searches that page. It reuses acli's
+login, so there is nothing new to set up.
 
-Every command takes `--json`, and every prompt has a flag that answers it, so scripts and coding
-agents can drive the same workflows a person runs by hand.
+```
+jira-arriba issue view PROJ-123                               # read it as Markdown
+jira-arriba attachment download PROJ-123                      # fetch its logs and screenshots
+jira-arriba issue comment add PROJ-123 'Fixed in `a1b2c3d`.'  # answer in Markdown
+```
+
+- [Install](#install)
+- [Commands](#commands)
+  - Issues: [issue view](#issue-view), [issue search](#issue-search), [issue create](#issue-create),
+    [issue edit](#issue-edit), [issue transition](#issue-transition), [issue comment](#issue-comment)
+  - Files and text: [attachment](#attachment), [adf](#adf)
+  - Projects: [project](#project), [project version](#project-version)
+  - The rest: [notify watch](#notify-watch), [auth](#auth), [upgrade](#upgrade)
+- [Options for every command](#options-for-every-command)
+- [Markdown and ADF](#markdown-and-adf)
+- [Use with Claude](#use-with-claude)
 
 ## Install
 
@@ -20,165 +34,303 @@ it on your `PATH`, or build it from source:
 cargo install --git https://github.com/arriba-tools/jira
 ```
 
-`jira-arriba upgrade` replaces the binary with the latest release, once it matches the digest GitHub
-publishes for it and runs. It then restarts the notify watch that starts at login and exports the
-installed skills again. `--check` only reports whether a newer release is out. Set `GH_TOKEN` to lift
-GitHub's rate limit for anonymous calls.
+Then check the login with `jira-arriba auth status`, or see [auth](#auth) to set one up.
 
-## Authentication
+## Commands
 
-The login comes from the environment when it is set, and from acli otherwise.
-
-| Variables | Login |
-|-----------|-------|
-| `JIRA_API_TOKEN`, `JIRA_EMAIL`, `JIRA_SITE` | An [API token](https://id.atlassian.com/manage-profile/security/api-tokens), sent as basic auth to the site |
-| `JIRA_ACCESS_TOKEN`, `JIRA_CLOUD_ID` | An OAuth token, sent through the Atlassian gateway; `JIRA_SITE` can stand in for the cloud ID |
-| none | acli's current login, read from `~/.config/acli` and the platform keyring |
-
-With acli, `jira-arriba auth login` opens the browser through `acli jira auth login --web`, offering
-to install acli with Homebrew when it is missing, and an expired OAuth token is refreshed by running
-`acli jira auth status`. Pass `--site` to pick one of
-several acli logins. Reading the keyring uses `security` on macOS, `secret-tool` on Linux, and the
-Windows credential store.
-
-```
-jira-arriba auth status
-jira-arriba auth login
-jira-arriba auth token --header     # Authorization: Bearer ..., for curl -H
-```
-
-## Usage
-
-```
-jira-arriba [options] <command>
-```
+| Command | Does |
+|---------|------|
+| [`issue view`](#issue-view) | Shows an issue with its description, comments, and attachments |
+| [`issue search`](#issue-search) | Searches issues with JQL |
+| [`issue create`](#issue-create) | Creates an issue |
+| [`issue edit`](#issue-edit) | Changes an issue's fields |
+| [`issue transition`](#issue-transition) | Moves an issue to another status |
+| [`issue comment`](#issue-comment) | Lists, adds, edits, and deletes comments |
+| [`attachment`](#attachment) | Lists, downloads, uploads, and deletes attachments |
+| [`adf`](#adf) | Converts between Markdown and Jira's own format |
+| [`project`](#project) | Lists projects, components, and sprints |
+| [`project version`](#project-version) | Lists, creates, and releases versions |
+| [`notify watch`](#notify-watch) | Shows desktop notifications for your issues |
+| [`auth`](#auth) | Shows the login, logs in, or prints the token |
+| [`upgrade`](#upgrade) | Installs the latest release |
 
 Wherever a command takes an issue `KEY`, it also takes the issue's URL.
 
-### Issues
+### issue view
 
-| Command | Description |
-|---------|-------------|
-| `issue view <KEY>` | Show an issue with its description, comments, and attachments, rich text as Markdown |
-| `issue search --jql <JQL>` | Search issues, `--limit` or `--all`, with `--fields` to pick columns |
-| `issue create` | Create an issue from `--project`, `--type`, `--summary`, and a Markdown `--description` |
-| `issue edit <KEY>` | Change the summary, description, type, assignee, labels, fix and affects versions, components, or sprint |
-| `issue transition <KEY> --status <NAME>` | Move an issue, with a `--resolution`, or `--list` where it can go |
-| `issue comment list <KEY>` | Print the comments as Markdown |
-| `issue comment add <KEY> [BODY]` | Add a comment, from the argument, `--file`, or stdin |
-| `issue comment edit <KEY> <ID> [BODY]` | Replace a comment |
-| `issue comment delete <KEY> <ID>` | Delete a comment, after confirming |
+```
+jira-arriba issue view <KEY> [OPTIONS]
+```
 
-`issue create` and `issue edit` also take `--from-json` with a file in the layout acli's
-`--generate-json` prints, and flags override its fields.
+| Option | Does |
+|--------|------|
+| `-f`, `--fields <FIELDS>` | Shows these fields instead of the usual set, comma-separated |
+| `--all` | Shows every field, custom fields included |
 
-`issue edit` adds and removes labels, fix versions, affects versions, and components with
-`--add-label`, `--add-fix-version`, `--add-affects-version`, `--add-component`, and their `--remove-`
-twins, each repeatable or comma-separated, and keeps the values it is not told to change. Versions
-and components go by name, matched ignoring case against the ones the issue's project has, and a
-name it lacks fails before any issue changes.
+Rich text prints as Markdown.
 
-`issue transition` sets the fields the transition's screen takes: `--resolution` by name, and
-`--fix-version`, `--affects-version`, and `--component` to add, each repeatable or comma-separated.
-A field the screen lacks, a name it does not allow, or a required field with no value given and none
-on the issue fails before the issue moves, naming the flag and the values it takes.
+### issue search
 
-`--sprint` on `issue edit`, and on `issue transition` where the screen has the field, moves an issue
-into an active or future sprint of its project's boards by name, or to the backlog with
-`--sprint none`. It sets the Sprint field, whose ID it reads from the site's field list. Sprint
-names come from the Jira Software API, which acli's OAuth login may lack the scopes for; a 401 or
-403 from it says so, and a `JIRA_API_TOKEN` login reaches it.
+```
+jira-arriba issue search --jql <JQL> [OPTIONS]
+```
 
-### Attachments
+| Option | Does |
+|--------|------|
+| `-j`, `--jql <JQL>` | The query |
+| `-f`, `--fields <FIELDS>` | The columns: `issuetype,status,assignee,summary` by default |
+| `-l`, `--limit <N>` | Most issues to return, 50 by default |
+| `--all` | Returns every match |
 
-| Command | Description |
-|---------|-------------|
-| `attachment list <KEY>` | List attachments, including ones the project's field configuration hides |
-| `attachment download <KEY>` | Download them all to a folder, extracting zip files, `--name '*.log'` to pick some |
-| `attachment upload <KEY> <FILE>...` | Attach files |
-| `attachment delete <ID>...` | Delete attachments, after confirming |
+```
+jira-arriba issue search --jql 'project = PROJ AND text ~ "crash on start"' --all
+```
 
-Attachments are found in the issue's attachment field, in its changelog, and in the inline images
-and links of its description and comments, so files still download when the Attachment field is
-hidden or when they were only ever pasted into a comment. Downloads go to a `jira-arriba/KEY` folder
-in the temp directory unless `-o` names one.
+### issue create
 
-### Projects and ADF
+```
+jira-arriba issue create -p <PROJECT> -t <TYPE> -s <SUMMARY> [OPTIONS]
+```
 
-| Command | Description |
-|---------|-------------|
-| `project list` | List projects, `--query` to filter by key or name |
-| `project components <KEY>` | List a project's components with their leads |
-| `project version list <KEY>` | List a project's versions with their status and release date |
-| `project version create <KEY> <NAME>` | Create a version, with `--description`, `--start-date`, `--release-date`, and `--released` |
-| `project version release <KEY> <NAME>` | Mark a version released, on `--date`, its release date, or today |
-| `project sprints <KEY>` | List the active and future sprints of a project's boards, `--state closed` for past ones |
-| `adf from-md [FILE] [--project KEY]` | Print Markdown as an ADF document, mentioning the project's users |
-| `adf to-md [FILE]` | Print an ADF document, or an issue or comment holding one, as Markdown |
+| Option | Sets |
+|--------|------|
+| `-p`, `--project <KEY>` | The project |
+| `-t`, `--type <TYPE>` | The type, such as `Bug` or `Task` |
+| `-s`, `--summary <TEXT>` | The summary |
+| `-d`, `--description <TEXT>` | The description, in [Markdown](#markdown-and-adf) |
+| `--description-file <FILE>` | The description, from a file |
+| `-a`, `--assignee <WHO>` | The assignee, by email, account ID, or `@me` |
+| `-l`, `--label <LABEL>` | A label. Can be repeated or comma-separated |
+| `--parent <KEY>` | The parent, for sub-tasks and stories under an epic |
+| `--from-json <FILE>` | Everything in a file laid out as acli's `--generate-json` prints. Other options override it |
 
-`project components`, `project version list`, and `project sprints` print the names that
-`issue edit` and `issue transition` take for components, fix and affects versions, and the sprint.
-Archived versions and closed sprints are listed when asked, though issues cannot take them. Sprints
-come from the same Jira Software API as `--sprint`, with the same login caveat.
+```
+jira-arriba issue create -p PROJ -t Bug -s "Crash on start" --description-file bug.md
+```
 
-`project version create` adds a version that issues can then take as a fix or affects version.
-Dates are written as `YYYY-MM-DD`, and `--released` releases the version once it exists. A name the
-project already has, matched ignoring case as `issue edit` matches it, fails before anything
-changes. Creating a version takes the Administer Projects permission.
+### issue edit
 
-`project version release` marks a version released on `--date`, or else on the release date it was
-given, or else today, and `--released` dates a new version the same way. A name the project lacks,
-or a version already released, fails before anything changes. Releasing also takes the Administer
-Projects permission.
+```
+jira-arriba issue edit <KEY> [OPTIONS]
+```
 
-### Notifications
+| Option | Changes |
+|--------|---------|
+| `-s`, `--summary <TEXT>` | The summary |
+| `-d`, `--description <TEXT>` | The description, or `--description-file <FILE>` |
+| `-t`, `--type <TYPE>` | The type |
+| `-a`, `--assignee <WHO>` | The assignee, or `none` to unassign |
+| `--add-label`, `--remove-label` | Labels |
+| `--add-fix-version`, `--remove-fix-version` | Fix versions |
+| `--add-affects-version`, `--remove-affects-version` | Affects versions |
+| `--add-component`, `--remove-component` | Components |
+| `--sprint <NAME>` | The [sprint](#sprints), or `none` for the backlog |
+| `--from-json <FILE>` | Everything in a file laid out as acli's `--generate-json` prints. Other options override it |
 
-| Command | Description |
-|---------|-------------|
-| `notify watch` | Poll your issues and show a desktop notification for each assignment, status change, comment, or mention, until stopped |
-| `notify watch --install` | Start the watch with the options given, now and at every login, on macOS and Linux |
-| `notify watch --uninstall` | Stop the watch that starts at login, and stop starting it |
+```
+jira-arriba issue edit PROJ-124 --add-component Launcher --add-fix-version 1.0.0
+```
 
-Jira has no notification feed in its API, so the watch polls JQL once a minute for issues you are
-assigned, reported, or watch that changed since the last poll, then reads each one's newest changelog
-entries and comments. Your own changes stay quiet. Pass `--reason mention` or any of `assigned`,
-`status`, and `comment` to hear about some kinds only, `--jql` to watch a different set of issues,
-and `--since 2h` to replay recent activity at start. `--once` polls one time and exits.
+- The `--add-` and `--remove-` options can be repeated or comma-separated. Other values stay.
+- Versions and components go by name, ignoring case. One the project lacks fails before anything
+  changes. [`project`](#project) lists the names.
 
-Notifications use `terminal-notifier` or `osascript` on macOS, `notify-send` on Linux, and a toast on
-Windows, and clicking one opens the issue where the notifier supports it. `--install` registers a
-LaunchAgent on macOS, logging to `~/Library/Logs/jira-arriba-notify-watch.log`, or a systemd user
-service on Linux, logging to the journal.
+### issue transition
 
-Notifications carry the Jira icon. macOS takes a notification's icon from the app that sends it, so
-the first notification builds a copy of terminal-notifier named jira-arriba under
-`~/Library/Application Support/jira-arriba`, and macOS asks once to allow its notifications. Until
-they are allowed, the notes come through terminal-notifier itself and the watch says where to allow
-them. Linux and Windows read the icon from a PNG kept under `~/.local/share/jira-arriba` or
-`%LOCALAPPDATA%\jira-arriba`. The icon comes from Atlassian's `@atlaskit/logo` package, and Jira is
-a trademark of Atlassian.
+```
+jira-arriba issue transition <KEY> --status <NAME> [OPTIONS]
+```
 
-Banners stay up for 11 seconds on Linux and toasts for 25 on Windows. macOS times its own banners,
-so to keep them until dismissed set jira-arriba's alert style to Alerts under System Settings >
-Notifications.
+| Option | Does |
+|--------|------|
+| `-l`, `--list` | Lists where the issue can go |
+| `-s`, `--status <NAME>` | The status or transition to move to, ignoring case |
+| `--resolution <NAME>` | Sets the resolution, such as `Fixed` |
+| `--fix-version <NAME>` | Adds a fix version. Can be repeated or comma-separated |
+| `--affects-version <NAME>` | Adds an affects version, likewise |
+| `--component <NAME>` | Adds a component, likewise |
+| `--sprint <NAME>` | Moves it into a [sprint](#sprints), or `none` for the backlog |
 
-### Options
+```
+jira-arriba issue transition PROJ-124 --status Resolved --resolution Fixed --fix-version 1.0.0
+```
 
-| Option | Description |
-|--------|-------------|
-| `--site <SITE>` | Jira site, as in `mysite.atlassian.net`, when acli has several logins |
-| `--json` | Print machine-readable JSON |
-| `-y`, `--yes` | Skip confirmation prompts |
-| `--skill [<REQUEST> <ID>]` | Print a guide for AI agents, or the bundled skills with `list`, `show ID`, or `export ID` |
-| `-h`, `--help` | Print help for any command |
-| `-V`, `--version` | Print version information |
+The transition's screen must have the field. These fail before the issue moves, and name the option
+and the values it takes:
+
+- a field the screen lacks. Set it with [`issue edit`](#issue-edit) first
+- a name it does not allow
+- a required field with no value
+
+### issue comment
+
+| Command | Does |
+|---------|------|
+| `issue comment list <KEY>` | Prints the comments as Markdown |
+| `issue comment add <KEY> [BODY]` | Adds a comment |
+| `issue comment edit <KEY> <ID> [BODY]` | Replaces a comment |
+| `issue comment delete <KEY> <ID>` | Deletes a comment, after confirming |
+
+The body is [Markdown](#markdown-and-adf), from the argument, `-F` or `--file <FILE>`, or stdin:
+
+```
+jira-arriba issue comment add PROJ-123 <<'END'
+Fixed in `a1b2c3d`.
+
+- The window check ran before the buffer was sized.
+- Added a regression test.
+END
+```
+
+### attachment
+
+| Command | Does |
+|---------|------|
+| `attachment list <KEY>` | Lists attachments |
+| `attachment download <KEY>` | Downloads them all, and extracts zip files |
+| `attachment upload <KEY> <FILE>...` | Attaches files |
+| `attachment delete <ID>...` | Deletes attachments, after confirming |
+
+| Option of `download` | Does |
+|----------------------|------|
+| `-o`, `--dir <DIR>` | Where to, a `jira-arriba/KEY` folder in the temp directory by default |
+| `-n`, `--name <GLOB>` | Only files that match, such as `'*.log'`. Can be repeated |
+| `--no-extract` | Leaves zip files as they are |
+
+It also finds files the Attachment field hides, from the issue's history and from images and links in
+its description and comments.
+
+### adf
+
+| Command | Does |
+|---------|------|
+| `adf from-md [FILE]` | Prints Markdown as an ADF document |
+| `adf from-md --project <KEY> [FILE]` | Turns `@mentions` into mentions of that project's users too |
+| `adf to-md [FILE]` | Prints an ADF document, or an issue or comment holding one, as Markdown |
+
+### project
+
+| Command | Does |
+|---------|------|
+| `project list` | Lists projects. Takes `-q` or `--query <TEXT>`, `-l` or `--limit <N>`, and `--all` |
+| `project components <KEY>` | Lists components with their leads |
+| `project sprints <KEY>` | Lists active and future sprints, or past ones with `--state closed` |
+
+These print the names that `issue edit` and `issue transition` take.
+
+#### Sprints
+
+- Issues can move into active and future sprints only, by name.
+- Sprint names come from the Jira Software API. acli's OAuth login may not reach it, and a 401 or 403
+  says so. A `JIRA_API_TOKEN` [login](#auth) does.
+
+### project version
+
+| Command | Does |
+|---------|------|
+| `project version list <KEY>` | Lists versions with their status and release date |
+| `project version create <KEY> <NAME>` | Creates a version |
+| `project version release <KEY> <NAME>` | Marks a version released, on `--date <DATE>`, its release date, or today |
+
+| Option of `create` | Sets |
+|--------------------|------|
+| `-d`, `--description <TEXT>` | The description |
+| `--start-date <DATE>` | The day work starts |
+| `--release-date <DATE>` | The day it is due out |
+| `--released` | It is out already |
+
+- Dates are written as `YYYY-MM-DD`.
+- Creating and releasing take the Administer Projects permission.
+- Creating a name the project has, or releasing one that is out, fails before anything changes.
+
+### notify watch
+
+Shows a desktop notification for each assignment, status change, comment, or mention on your issues,
+until stopped.
+
+```
+jira-arriba notify watch [OPTIONS]
+```
+
+| Option | Does |
+|--------|------|
+| `--reason <KIND>` | Only `assigned`, `status`, `comment`, or `mention`. Can be repeated |
+| `--jql <JQL>` | Watches these issues, not the ones you are assigned, reported, or watch |
+| `--since <SPAN>` | Also reports activity from this long before the start, such as `2h` |
+| `--interval <SECS>` | Seconds between polls, 60 by default |
+| `--once` | Polls once and exits |
+| `--install` | Starts this watch now and at every login, on macOS and Linux |
+| `--uninstall` | Stops the watch that starts at login |
+
+```
+jira-arriba notify watch --reason mention --reason assigned --since 1h
+jira-arriba notify watch --reason mention --reason assigned --install
+```
+
+Your own changes stay quiet. Clicking a notification opens the issue, where the system supports it.
+
+| | macOS | Linux | Windows |
+|-|-------|-------|---------|
+| Shown with | `terminal-notifier` or `osascript` | `notify-send` | A toast |
+| Stays up for | Set by macOS | 11 s | 25 s |
+| Started at login by | LaunchAgent | systemd user service | – |
+| Log | `~/Library/Logs/jira-arriba-notify-watch.log` | The journal | – |
+
+On macOS:
+
+- The first notification asks to allow a copy of terminal-notifier named jira-arriba, kept in
+  `~/Library/Application Support/jira-arriba`. It is what gives notifications the Jira icon.
+- To keep notifications up until dismissed, set jira-arriba to Alerts in System Settings >
+  Notifications.
+
+The icon comes from Atlassian's `@atlaskit/logo` package. Jira is a trademark of Atlassian.
+
+### auth
+
+| Command | Does |
+|---------|------|
+| `auth status` | Shows the login in use |
+| `auth login` | Logs in with the browser, through acli. Offers to install acli with Homebrew when it is missing |
+| `auth login --email <EMAIL> --site <SITE> --token` | Logs in with an API token read from stdin |
+| `auth token` | Prints the token, or with `--header` a header for `curl -H` |
+
+The login comes from the first of these that is set:
+
+| Variables | Login |
+|-----------|-------|
+| `JIRA_API_TOKEN`, `JIRA_EMAIL`, `JIRA_SITE` | An [API token](https://id.atlassian.com/manage-profile/security/api-tokens) |
+| `JIRA_ACCESS_TOKEN`, `JIRA_CLOUD_ID` | An OAuth token. `JIRA_SITE` can stand in for the cloud ID |
+| none | acli's login, from `~/.config/acli` and the system's keyring |
+
+An expired acli login is refreshed. Call the REST API yourself with the same login:
+
+```
+curl -H "$(jira-arriba auth token --header)" "https://api.atlassian.com/ex/jira/$CLOUD_ID/rest/api/3/myself"
+```
+
+### upgrade
+
+| Command | Does |
+|---------|------|
+| `upgrade` | Installs the latest release, checked against GitHub's digest |
+| `upgrade --check` | Only says whether a newer release is out |
+
+It also restarts the watch that starts at login, and exports installed skills again. Set `GH_TOKEN` to
+lift GitHub's rate limit for anonymous calls.
+
+## Options for every command
+
+| Option | Does |
+|--------|------|
+| `--site <SITE>` | The Jira site, as in `mysite.atlassian.net`, when acli has several logins |
+| `--json` | Prints JSON |
+| `-y`, `--yes` | Skips confirmation prompts |
 
 ## Markdown and ADF
 
-Jira stores rich text as Atlassian Document Format (ADF), and renders Markdown as literal
-characters. Bodies given to `issue create`, `issue edit`, and `issue comment` are written in
-Markdown and converted, and bodies that already are ADF JSON are sent as they are. Pass `--adf` to
-insist on ADF.
+Jira stores rich text as Atlassian Document Format (ADF) and shows Markdown as plain characters. So
+descriptions and comments are written in Markdown and converted. A body that already is ADF JSON is
+sent as it is, and `--adf` insists on that.
 
 | Markdown | ADF |
 |----------|-----|
@@ -192,65 +344,16 @@ insist on ADF.
 | Images by URL | `mediaSingle` with external media |
 | `@name`, `@email`, `@accountId`, `@[Full Name]` | `mention` |
 
-A mention names a user by display name, email, or account ID, and `@me` is you. Bracket a name
-with spaces, as in `@[Jane Doe]`. Only users who can see or be assigned the issue count, or any
-issue in the project for `issue create`, and an edit of several issues mentions only users all of
-them allow. When several users match, the one whose name or email is exactly the one given wins,
-and otherwise the command fails and lists them. A name nobody matches stays plain text, with a
-warning. Write `\@` or code for a literal `@`. `adf from-md` leaves mentions as text unless
-`--project` names the project whose users they mention.
+Everything in the table converts back unchanged. Dates, statuses, emoji, and attached media read back
+as text.
 
-Reading back, dates, statuses, emoji, and attached media render as text, and the conversion
-round-trips for everything in the table.
+### Mentions
 
-## Examples
-
-Read a bug report, its comments, and its attachments:
-
-```
-jira-arriba issue view PROJ-123
-jira-arriba attachment download PROJ-123 -o /tmp/PROJ-123
-```
-
-Find related issues and leave a comment written in Markdown:
-
-```
-jira-arriba issue search --jql 'project = PROJ AND text ~ "crash on start" AND key != PROJ-123'
-jira-arriba issue comment add PROJ-123 - <<'EOF'
-Fixed in `a1b2c3d`.
-
-- The window check ran before the buffer was sized.
-- Added a regression test.
-EOF
-```
-
-Create a bug with a description from a file, then move it along:
-
-```
-jira-arriba issue create -p PROJ -t Bug -s "Crash on start" --description-file bug.md
-jira-arriba issue transition PROJ-124 --status "In Progress"
-```
-
-Resolve it as fixed in a release, adding the component its screen lacks with an edit:
-
-```
-jira-arriba issue edit PROJ-124 --add-component Launcher
-jira-arriba issue transition PROJ-124 --status Resolved --resolution Fixed --fix-version 1.0.0
-```
-
-Call the REST API yourself with the same login:
-
-```
-curl -H "$(jira-arriba auth token --header)" "https://api.atlassian.com/ex/jira/$CLOUD_ID/rest/api/3/myself"
-```
-
-Hear about mentions and new assignments while you work, replaying the last hour first, then keep
-that watch running from every login:
-
-```
-jira-arriba notify watch --reason mention --reason assigned --since 1h
-jira-arriba notify watch --reason mention --reason assigned --install
-```
+- `@me` is you. Bracket a name with spaces, as in `@[Jane Doe]`.
+- Only users who can see or be assigned the issue count.
+- When several users match, an exact name or email wins. Otherwise the command fails and lists them.
+- A name nobody matches stays plain text, with a warning.
+- Write `\@` for a literal `@`.
 
 ## Use with Claude
 
