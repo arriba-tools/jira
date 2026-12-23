@@ -25,44 +25,6 @@ publishes for it and runs. It then restarts the notify watch that starts at logi
 installed skills again. `--check` only reports whether a newer release is out. Set `GH_TOKEN` to lift
 GitHub's rate limit for anonymous calls.
 
-## Use with Claude
-
-`jira-arriba --skill` prints a guide written for coding agents: the commands, how bodies are
-written in Markdown, and how to reuse the login for a raw API call. It always describes the
-installed version.
-
-Longer procedures ship as skills of their own, served through the flags of the
-[Skillflag](https://github.com/osolmaz/skillflag) convention:
-
-| Command | Prints |
-|---------|--------|
-| `jira-arriba --skill list` | Each skill's ID and summary, or with `--json` its version and digest too |
-| `jira-arriba --skill show <ID>` | One skill's `SKILL.md` |
-| `jira-arriba --skill export <ID>` | One skill's directory as a tar stream |
-
-| Skill | Use |
-|-------|-----|
-| `jira-arriba` | The guide to the commands, which `--skill` alone prints |
-| `fix-bug` | Fix a bug reported in a Jira issue with the user, from its description, comments, and attachments |
-
-An agent reads a skill with `show`. To install one instead, unpack an export into the agent's
-skills directory, or pipe it to a Skillflag installer:
-
-```
-mkdir -p ~/.claude/skills
-jira-arriba --skill export fix-bug | tar -x -C ~/.claude/skills
-```
-
-An installed copy does not follow the binary. `jira-arriba upgrade` exports the skills under
-`~/.claude/skills` again, and after any other upgrade, export them again yourself.
-
-Add this line to `~/.claude/CLAUDE.md` so Claude Code reaches for `jira-arriba` when a task
-touches Jira:
-
-```
-* Use `jira-arriba` when interacting with Jira, for issues, JQL search, transitions, attachments, and comments or descriptions written in Markdown. Run `jira-arriba --skill` for a guide to the commands.
-```
-
 ## Authentication
 
 The login comes from the environment when it is set, and from acli otherwise.
@@ -288,6 +250,44 @@ that watch running from every login:
 ```
 jira-arriba notify watch --reason mention --reason assigned --since 1h
 jira-arriba notify watch --reason mention --reason assigned --install
+```
+
+## Use with Claude
+
+`jira-arriba --skill` prints a guide written for coding agents: the commands, how bodies are
+written in Markdown, and how to reuse the login for a raw API call. It always describes the
+installed version.
+
+Longer procedures ship as skills of their own, served through the flags of the
+[Skillflag](https://github.com/osolmaz/skillflag) convention:
+
+| Command | Prints |
+|---------|--------|
+| `jira-arriba --skill list` | Each skill's ID and summary, or with `--json` its version and digest too |
+| `jira-arriba --skill show <ID>` | One skill's `SKILL.md` |
+| `jira-arriba --skill export <ID>` | One skill's directory as a tar stream |
+
+| Skill | Use |
+|-------|-----|
+| `jira-arriba` | The guide to the commands, which `--skill` alone prints |
+| `fix-bug` | Fix a bug reported in a Jira issue with the user, from its description, comments, and attachments |
+
+An agent reads a skill with `show`. To install one instead, unpack an export into the agent's
+skills directory, or pipe it to a Skillflag installer:
+
+```
+mkdir -p ~/.claude/skills
+jira-arriba --skill export fix-bug | tar -x -C ~/.claude/skills
+```
+
+An installed copy does not follow the binary. `jira-arriba upgrade` exports the skills under
+`~/.claude/skills` again, and after any other upgrade, export them again yourself.
+
+Add this line to `~/.claude/CLAUDE.md` so Claude Code reaches for `jira-arriba` when a task
+touches Jira:
+
+```
+* Use `jira-arriba` when interacting with Jira, for issues, JQL search, transitions, attachments, and comments or descriptions written in Markdown. Run `jira-arriba --skill` for a guide to the commands.
 ```
 
 ## Development
