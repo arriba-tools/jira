@@ -83,11 +83,15 @@ The cache was keyed by path, so a renamed file kept its stale entry.
 - Fixed in `src/cache.rs`
 - Covered by `cache_follows_renames`
 MD
+jira-arriba issue comment add PROJ-123 --internal "The customer's license expired."
 jira-arriba issue comment edit PROJ-123 10001 --file comment.md
 jira-arriba issue comment delete PROJ-123 10001 --yes
 ```
 
 Comment IDs come from `issue comment list --json` or `issue view --json`.
+
+In a service project, customers see a comment unless `--internal` hides it. In any other project
+`--internal` fails without posting.
 
 ## Transition an Issue
 

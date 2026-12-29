@@ -401,6 +401,10 @@ pub struct CommentAddArgs {
     /// Treat the body as ADF JSON rather than detecting it
     #[arg(long)]
     pub adf: bool,
+
+    /// Hide the comment from customers, in a service project
+    #[arg(long)]
+    pub internal: bool,
 }
 
 #[derive(Args)]
