@@ -25,9 +25,15 @@ pub fn list(client: &Client, key: &str) -> Result<Vec<Value>> {
     Ok(comments)
 }
 
-/// Add a comment with an ADF `body`, returning the comment Jira created.
-pub fn add(client: &Client, key: &str, body: &Value) -> Result<Value> {
-    client.post(&format!("issue/{key}/comment"), &json!({ "body": body }))
+/// Add a comment with an ADF `body`, returning the comment Jira created. An `internal` one is
+/// hidden from a service project's customers.
+pub fn add(client: &Client, key: &str, body: &Value, internal: bool) -> Result<Value> {
+    let mut comment = json!({ "body": body });
+    if internal {
+        comment["properties"] =
+            json!([{ "key": "sd.public.comment", "value": { "internal": true } }]);
+    }
+    client.post(&format!("issue/{key}/comment"), &comment)
 }
 
 /// Replace a comment's body with the ADF `body`.
@@ -86,9 +92,25 @@ mod tests {
             .with_status(204)
             .create();
         let client = Client::for_tests(&server.url());
-        assert_eq!(add(&client, "A-1", &body).unwrap()["id"], "7");
+        assert_eq!(add(&client, "A-1", &body, false).unwrap()["id"], "7");
         assert_eq!(edit(&client, "A-1", "7", &body).unwrap()["id"], "7");
         delete(&client, "A-1", "7").unwrap();
         del.assert();
+    }
+
+    #[test]
+    fn an_internal_comment_carries_the_service_project_property() {
+        let mut server = Server::new();
+        let body = json!({"type": "doc", "version": 1, "content": []});
+        server
+            .mock("POST", "/issue/A-1/comment")
+            .match_body(Matcher::Json(json!({
+                "body": body,
+                "properties": [{"key": "sd.public.comment", "value": {"internal": true}}],
+            })))
+            .with_body(r#"{"id": "7"}"#)
+            .create();
+        let client = Client::for_tests(&server.url());
+        assert_eq!(add(&client, "A-1", &body, true).unwrap()["id"], "7");
     }
 }

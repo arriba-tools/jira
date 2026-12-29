@@ -182,6 +182,10 @@ Fixed in `a1b2c3d`.
 END
 ```
 
+| Option of `add` | Does |
+|-----------------|------|
+| `--internal` | Hides the comment from customers. Only service projects have internal comments, so it fails in others |
+
 ### attachment
 
 | Command | Does |
