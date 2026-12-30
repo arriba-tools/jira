@@ -220,6 +220,16 @@ With a `JIRA_API_TOKEN` login the header is basic auth and the base is `https://
 
 ## Notifications
 
+The user's own notifications, the ones behind the bell in Jira:
+
+```bash
+jira-arriba inbox list --json              # unread; add --all for the read ones too
+jira-arriba inbox read PROJ-123 PROJ-124
+```
+
+Mark notifications read only when the user asks. `inbox read --all` marks every one and fails without
+`--yes`.
+
 `jira-arriba notify watch` polls your issues and raises a desktop notification for each assignment,
 status change, comment, or mention. It runs until stopped, so it is not a way to wait on an issue.
 `--install` keeps it running from login, `--uninstall` stops it, and `--once --since 2h` replays

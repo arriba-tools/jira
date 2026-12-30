@@ -46,6 +46,9 @@ pub enum Command {
     /// Convert between Markdown and Atlassian Document Format
     #[command(subcommand)]
     Adf(AdfCommand),
+    /// List your Jira notifications and mark them read
+    #[command(subcommand)]
+    Inbox(InboxCommand),
     /// Watch your issues and show a desktop notification for each change
     #[command(subcommand)]
     Notify(NotifyCommand),
@@ -59,6 +62,33 @@ pub struct UpgradeArgs {
     /// Only report whether a newer release is out
     #[arg(long)]
     pub check: bool,
+}
+
+#[derive(Subcommand)]
+pub enum InboxCommand {
+    /// List your unread notifications, newest first
+    List(InboxListArgs),
+    /// Mark the notifications about issues read
+    Read(InboxReadArgs),
+}
+
+#[derive(Args)]
+pub struct InboxListArgs {
+    /// Also list the ones already read
+    #[arg(long)]
+    pub all: bool,
+}
+
+#[derive(Args)]
+#[group(required = true, multiple = false)]
+pub struct InboxReadArgs {
+    /// Issue keys, such as PROJ-123, or their URLs
+    #[arg(value_name = "KEY")]
+    pub keys: Vec<String>,
+
+    /// Mark every notification read
+    #[arg(long)]
+    pub all: bool,
 }
 
 #[derive(Subcommand)]

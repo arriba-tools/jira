@@ -20,7 +20,7 @@ jira-arriba issue comment add PROJ-123 'Fixed in `a1b2c3d`.'  # answer in Markdo
     [issue edit](#issue-edit), [issue transition](#issue-transition), [issue comment](#issue-comment)
   - Files and text: [attachment](#attachment), [adf](#adf)
   - Projects: [project](#project), [project version](#project-version)
-  - The rest: [notify watch](#notify-watch), [auth](#auth), [upgrade](#upgrade)
+  - The rest: [inbox](#inbox), [notify watch](#notify-watch), [auth](#auth), [upgrade](#upgrade)
 - [Options for every command](#options-for-every-command)
 - [Markdown and ADF](#markdown-and-adf)
 - [Use with Claude](#use-with-claude)
@@ -50,6 +50,7 @@ Then check the login with `jira-arriba auth status`, or see [auth](#auth) to set
 | [`adf`](#adf) | Converts between Markdown and Jira's own format |
 | [`project`](#project) | Lists projects, components, and sprints |
 | [`project version`](#project-version) | Lists, creates, and releases versions |
+| [`inbox`](#inbox) | Lists your Jira notifications and marks them read |
 | [`notify watch`](#notify-watch) | Shows desktop notifications for your issues |
 | [`auth`](#auth) | Shows the login, logs in, or prints the token |
 | [`upgrade`](#upgrade) | Installs the latest release |
@@ -246,6 +247,27 @@ These print the names that `issue edit` and `issue transition` take.
 - Dates are written as `YYYY-MM-DD`.
 - Creating and releasing take the Administer Projects permission.
 - Creating a name the project has, or releasing one that is out, fails before anything changes.
+
+### inbox
+
+```
+jira-arriba inbox list [--all]
+jira-arriba inbox read <KEY>...
+jira-arriba inbox read --all
+```
+
+| Command | Does |
+|---------|------|
+| `list` | Lists your unread notifications, newest first |
+| `list --all` | Lists the read ones too |
+| `read <KEY>...` | Marks the notifications about these issues read |
+| `read --all` | Marks every notification read, after asking. `--yes` skips the question |
+
+These are the notifications behind the bell in Jira, which groups the ones about an issue. Each group
+is one row, and `(+3)` counts the older ones in it.
+
+They come from an Atlassian API that has no public documentation, so a change on Atlassian's side can
+break this command.
 
 ### notify watch
 

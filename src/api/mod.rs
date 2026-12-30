@@ -7,6 +7,7 @@ pub mod attachments;
 mod client;
 pub mod comments;
 pub mod issues;
+pub mod notifications;
 pub mod projects;
 pub mod users;
 

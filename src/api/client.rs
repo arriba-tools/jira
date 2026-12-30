@@ -3,7 +3,7 @@ use reqwest::Method;
 use reqwest::blocking::{Client as Http, RequestBuilder, Response};
 use reqwest::header::{ACCEPT, LOCATION};
 use reqwest::redirect::Policy;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::path::Path;
 
 use crate::credentials::{Auth, Credentials};
@@ -66,8 +66,21 @@ impl Client {
 
     /// Absolute URL of a path under Jira Software's Agile API, which sits beside the REST API.
     pub fn agile(&self, path: &str) -> String {
+        self.site_url(&format!("rest/agile/1.0/{}", path.trim_start_matches('/')))
+    }
+
+    /// Absolute URL of a path under the site, or under its place in the OAuth gateway.
+    pub fn site_url(&self, path: &str) -> String {
         let root = self.api.strip_suffix("/rest/api/3").unwrap_or(&self.api);
-        format!("{root}/rest/agile/1.0/{}", path.trim_start_matches('/'))
+        format!("{root}/{path}")
+    }
+
+    /// Where Atlassian's GraphQL API takes this login: the gateway for OAuth, or else the site.
+    fn graphql_url(&self) -> String {
+        match self.api.split_once("/ex/jira/") {
+            Some((gateway, _)) => format!("{gateway}/graphql"),
+            None => self.site_url("gateway/api/graphql"),
+        }
     }
 
     fn url(&self, path: &str) -> String {
@@ -136,6 +149,22 @@ impl Client {
 
     pub fn post(&self, path: &str, body: &Value) -> Result<Value> {
         parse_json(self.send(Method::POST, path, &[], Some(body))?)
+    }
+
+    /// Run a GraphQL query or mutation and return its data. Errors come with HTTP 200.
+    pub fn graphql(&self, query: &str, variables: Value) -> Result<Value> {
+        let body = json!({"query": query, "variables": variables});
+        let mut resp = self.post(&self.graphql_url(), &body)?;
+        let errors: Vec<&str> = resp["errors"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|e| e["message"].as_str().unwrap_or("unknown error"))
+            .collect();
+        if !errors.is_empty() {
+            bail!("Atlassian's GraphQL API failed: {}", errors.join("; "));
+        }
+        Ok(resp["data"].take())
     }
 
     pub fn put(&self, path: &str, body: &Value) -> Result<Value> {
@@ -400,6 +429,17 @@ mod tests {
         assert_eq!(
             site.agile("board/1/sprint"),
             "https://x.atlassian.net/rest/agile/1.0/board/1/sprint"
+        );
+    }
+
+    #[test]
+    fn graphql_goes_to_the_gateway_or_the_site() {
+        let gateway = Client::for_tests("https://api.atlassian.com/ex/jira/c/rest/api/3");
+        assert_eq!(gateway.graphql_url(), "https://api.atlassian.com/graphql");
+        let site = Client::for_tests("https://x.atlassian.net/rest/api/3");
+        assert_eq!(
+            site.graphql_url(),
+            "https://x.atlassian.net/gateway/api/graphql"
         );
     }
 
