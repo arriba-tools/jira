@@ -5,6 +5,7 @@ mod auth;
 mod cli;
 mod context;
 mod credentials;
+mod inbox;
 mod issue;
 mod notifications;
 mod notify;
@@ -79,6 +80,7 @@ fn main() -> Result<()> {
         Command::Attachment(cmd) => attachment::run(&ctx()?, cmd),
         Command::Project(cmd) => project::run(&ctx()?, cmd),
         Command::Adf(cmd) => adf::run(cmd, ctx),
+        Command::Inbox(cmd) => inbox::run(&ctx()?, cmd),
         Command::Notify(cmd) => notifications::run(ctx, cmd),
         Command::Upgrade(args) => upgrade::run(&args, cli.json),
     }
